@@ -1,0 +1,3 @@
+-- GridReceipt database foundation
+-- Intentionally contains no schema statements. Define the initial schema here
+-- only after the data model and access policies have been reviewed.
