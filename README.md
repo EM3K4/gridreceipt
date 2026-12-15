@@ -51,9 +51,11 @@ This foundation does not include UI, database schema, authentication flows, map 
 
 The local Supabase CLI configuration is in `supabase/config.jsonc`, and ordered SQL migrations live in `supabase/migrations/`. The configured local project name is `GridReceipt`; the hosted Supabase project reference is `jfjkvrfvwziwprdhxxhh`.
 
+The scaffold was generated with Supabase CLI 3.6.0, whose default format is JSONC. The CLI recognizes both `config.jsonc` and `config.toml`; validate the checked-in file locally with `npx supabase config validate`. This command does not contact the Supabase API. If a tool requires TOML, the CLI can convert formats with `npx supabase config convert --to toml` (conversion keeps a `.bak` copy, so review and clean up the backup deliberately).
+
 Keep migrations synchronized through Git:
 
-1. Create each schema change as a new, timestamped migration with `npx supabase migration new <descriptive_name>`; do not edit a migration after it has been applied to any shared database.
+1. Create each schema change as a new, timestamped migration with `npx supabase migration new <descriptive_name>`; do not edit a migration after it has been applied to any shared database. Validate the local CLI configuration with `npx supabase config validate` after config changes.
 2. Review the SQL before applying it. Use `npx supabase db reset` to rebuild the local database from committed migrations when a local Supabase stack is running.
 3. Commit and share migration files before deploying them. After linking and authenticating the CLI to the intended hosted project, preview pending changes with `npx supabase db push --remote --dry-run`.
 4. Apply to the hosted database only after review and explicit deployment approval, using `npx supabase db push --remote`. In CLI v3, database commands target the local database by default; `--remote` explicitly selects the linked hosted project.
