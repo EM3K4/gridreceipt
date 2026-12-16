@@ -9,6 +9,7 @@ import { ReportDialog } from "./components/ReportDialog";
 import { RealReportDialog } from "./components/RealReportDialog";
 import { ActivityPage, MapPage, ProfilePage } from "./components/SecondaryPages";
 import { useDashboardData } from "./hooks/useDashboardData";
+import { resolveProfileGate } from "./lib/profileState";
 import { protectedPageForPath, protectedPagePaths } from "./lib/routes";
 
 export type PageKey = "home" | "map" | "activity" | "profile";
@@ -92,9 +93,10 @@ function AppRoot() {
 
   if (loading) return <AuthLoading />;
   if (!user) return demo ? <DemoWorkspace onExit={() => setDemo(false)} /> : <AuthLanding onDemo={() => setDemo(true)} />;
-  if (profileLoading || profileUserId !== user.id) return <ProfileLoading message="Checking your profile and access…" />;
-  if (profileError) return <main className="auth-recovery"><div className="auth-card"><div className="auth-card-kicker">PROFILE ACCESS</div><h2>We couldn't load your profile.</h2><p className="auth-card-intro">Your private workspace stays locked until the profile check succeeds.</p><div className="auth-message auth-message--error" role="alert">{profileError}</div><div className="auth-recovery-actions"><button className="button-primary" onClick={() => void reloadProfile()}>Try again</button><button className="button-muted" onClick={() => void signOut()}>Sign out</button></div></div></main>;
-  if (!profile) return <OnboardingPage />;
+  const gate = resolveProfileGate({ profile, profileUserId, profileLoading, profileError }, user.id);
+  if (gate === "loading") return <ProfileLoading message="Checking your profile and access…" />;
+  if (gate === "error") return <main className="auth-recovery"><div className="auth-card"><div className="auth-card-kicker">PROFILE ACCESS</div><h2>We couldn't load your profile.</h2><p className="auth-card-intro">Your private workspace stays locked until the profile check succeeds.</p><div className="auth-message auth-message--error" role="alert">{profileError}</div><div className="auth-recovery-actions"><button className="button-primary" onClick={() => void reloadProfile()}>Try again</button><button className="button-muted" onClick={() => void signOut()}>Sign out</button></div></div></main>;
+  if (gate === "onboarding") return <OnboardingPage />;
   return <AuthenticatedWorkspace />;
 }
 

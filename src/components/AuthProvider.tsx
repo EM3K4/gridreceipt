@@ -1,8 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
 import { createOwnProfile, getOwnProfile, updateOwnDisplayName, type Profile } from "../lib/profiles";
 import { initialAuthSessionState, reduceAuthSession, type AuthSessionEvent } from "../lib/authState";
+import { initialProfileState, reduceProfileState, shouldRevalidateProfile } from "../lib/profileState";
 
 interface AuthContextValue {
   configured: boolean;
@@ -30,11 +31,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authState, dispatchAuth] = useReducer((state: typeof initialAuthSessionState, action: AuthAction) => reduceAuthSession(state, action.event, action.session), initialAuthSessionState);
   const { session } = authState;
   const loading = !authState.initialized;
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [profileUserId, setProfileUserId] = useState<string | null>(null);
-  const [profileLoading, setProfileLoading] = useState(false);
-  const [profileError, setProfileError] = useState<string | null>(null);
-  const [profileRevision, setProfileRevision] = useState(0);
+  const [profileState, dispatchProfile] = useReducer(reduceProfileState, initialProfileState);
+  const { profile, profileUserId, loading: profileLoading, error: profileError } = profileState;
+  // Explicit retry: a foreground reload that shows the loader.
+  const [profileReloadRequest, setProfileReloadRequest] = useState(0);
+  // Silent revalidation (tab refocus, token refresh): updates the profile in place.
+  const [profileRevalidation, setProfileRevalidation] = useState(0);
+
+  const user = session?.user ?? null;
+  const userId = user?.id ?? null;
+
+  // The auth listener below is registered once, so it reads current values through refs.
+  const userIdRef = useRef<string | null>(userId);
+  const profileLoadingRef = useRef(profileLoading);
+  useEffect(() => {
+    userIdRef.current = userId;
+    profileLoadingRef.current = profileLoading;
+  });
 
   useEffect(() => {
     if (!supabase) {
@@ -45,19 +58,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let disposed = false;
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, nextSession) => {
       dispatchAuth({ event, session: nextSession });
-      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED" || event === "USER_UPDATED") {
-        setProfileRevision((revision) => revision + 1);
+      // supabase-js re-emits SIGNED_IN whenever a hidden tab becomes visible and emits
+      // TOKEN_REFRESHED periodically. For the user who is already signed in, revalidate the
+      // profile silently instead of clearing it. A new or different user is handled by the
+      // foreground load below, which is keyed on the user id.
+      if (shouldRevalidateProfile(event, userIdRef.current, nextSession?.user?.id ?? null, profileLoadingRef.current)) {
+        setProfileRevalidation((revision) => revision + 1);
       }
     });
 
     void supabase.auth.getSession().then(({ data, error }) => {
       if (disposed) return;
-      if (error) setProfileError("We could not restore your saved session. Please sign in again.");
+      if (error) dispatchProfile({ type: "SESSION_RESTORE_FAILED", message: "We could not restore your saved session. Please sign in again." });
       dispatchAuth({ event: "INITIAL_SESSION", session: data.session });
     }).catch(() => {
       if (!disposed) {
         dispatchAuth({ event: "INITIAL_SESSION", session: null });
-        setProfileError("We could not restore your saved session. Please sign in again.");
+        dispatchProfile({ type: "SESSION_RESTORE_FAILED", message: "We could not restore your saved session. Please sign in again." });
       }
     });
 
@@ -67,40 +84,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const user = session?.user ?? null;
-
+  // Foreground load: runs when auth is ready and the signed-in user changes (or on explicit retry).
+  // It deliberately does not depend on session or token changes.
   useEffect(() => {
-    let active = true;
-    if (loading) return () => { active = false; };
-    if (!supabase || !user) {
-      setProfile(null);
-      setProfileUserId(null);
-      setProfileLoading(false);
-      setProfileError(null);
-      return () => { active = false; };
+    if (loading) return;
+    if (!supabase || !userId) {
+      dispatchProfile({ type: "RESET" });
+      return;
     }
-    setProfile(null);
-    setProfileUserId(null);
-    setProfileLoading(true);
-    setProfileError(null);
-    void getOwnProfile(supabase, user.id).then((nextProfile) => {
-      if (active) {
-        setProfile(nextProfile);
-        setProfileUserId(user.id);
-      }
+    let active = true;
+    dispatchProfile({ type: "LOAD_STARTED" });
+    void getOwnProfile(supabase, userId).then((nextProfile) => {
+      if (active) dispatchProfile({ type: "LOADED", userId, profile: nextProfile });
     }).catch(() => {
-      if (active) {
-        setProfileUserId(user.id);
-        setProfileError("We couldn't load your profile. Check your connection and try again.");
-      }
-    }).finally(() => {
-      if (active) setProfileLoading(false);
+      if (active) dispatchProfile({ type: "LOAD_FAILED", userId, message: "We couldn't load your profile. Check your connection and try again." });
     });
     return () => { active = false; };
-  }, [loading, user?.id, profileRevision]);
+  }, [loading, userId, profileReloadRequest]);
+
+  // Silent revalidation: keeps the loaded profile and the mounted workspace. A failed request
+  // leaves the existing profile in place; the next event or a manual retry revalidates again.
+  useEffect(() => {
+    if (profileRevalidation === 0) return;
+    const currentUserId = userIdRef.current;
+    if (!supabase || !currentUserId) return;
+    let active = true;
+    void getOwnProfile(supabase, currentUserId).then((nextProfile) => {
+      if (active) dispatchProfile({ type: "REVALIDATED", userId: currentUserId, profile: nextProfile });
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [profileRevalidation]);
 
   const reloadProfile = useCallback(async () => {
-    setProfileRevision((revision) => revision + 1);
+    setProfileReloadRequest((request) => request + 1);
   }, []);
 
   const signUp = useCallback(async (email: string, password: string) => {
@@ -124,23 +140,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     dispatchAuth({ event: "SIGNED_OUT", session: null });
     dispatchAuth({ event: "CLEAR_SESSION_NOTICE", session: null });
-    setProfile(null);
-    setProfileUserId(null);
+    dispatchProfile({ type: "RESET" });
   }, []);
 
   const createProfile = useCallback(async (displayName: string) => {
-    if (!supabase || !user) throw new Error("Sign in before creating a profile.");
-    const newProfile = await createOwnProfile(supabase, user.id, displayName);
-    setProfile(newProfile);
-    setProfileUserId(user.id);
-    setProfileError(null);
+    if (!supabase || !userId) throw new Error("Sign in before creating a profile.");
+    const newProfile = await createOwnProfile(supabase, userId, displayName);
+    dispatchProfile({ type: "PROFILE_SAVED", userId, profile: newProfile });
     return newProfile;
-  }, [user?.id]);
+  }, [userId]);
 
   const saveDisplayName = useCallback(async (displayName: string) => {
-    if (!supabase || !user) throw new Error("Sign in before updating your profile.");
-    setProfile(await updateOwnDisplayName(supabase, user.id, displayName));
-  }, [user?.id]);
+    if (!supabase || !userId) throw new Error("Sign in before updating your profile.");
+    const updated = await updateOwnDisplayName(supabase, userId, displayName);
+    dispatchProfile({ type: "PROFILE_SAVED", userId, profile: updated });
+  }, [userId]);
 
   const value = useMemo<AuthContextValue>(() => ({
     configured: isSupabaseConfigured,
