@@ -1,0 +1,139 @@
+import { lazy, Suspense, useMemo, useState, type FormEvent } from "react";
+import { Activity, ArrowRight, Building2, CheckCircle2, CircleHelp, Clock3, Fuel, MapPin, Radio, ShieldCheck, UserRound, Zap } from "lucide-react";
+import { motion } from "framer-motion";
+import type { PageKey } from "../App";
+import type { Area, DashboardData, ElectricityEvent, Expense } from "../lib/data";
+import { areaLabel, formatCurrencyAmount } from "../lib/data";
+import type { Profile } from "../lib/profiles";
+import { useAuth } from "./AuthProvider";
+
+const AreasMap = lazy(() => import("./AreasMap").then((module) => ({ default: module.AreasMap })));
+
+export function QueryStatus({ loading, error, retry }: { loading: boolean; error: string | null; retry: () => void }) {
+  if (loading) return <div className="query-state" role="status"><span className="query-spinner" /> Loading your private records…</div>;
+  if (error) return <div className="query-state query-state--error" role="alert"><strong>Data unavailable</strong><span>{error}</span><button className="outline-button" onClick={retry}>Try again</button></div>;
+  return null;
+}
+
+function areaName(id: string, areas: Area[]) {
+  const area = areas.find((item) => item.id === id);
+  return area ? areaLabel(area) : "Area no longer available";
+}
+
+function dateLabel(value: string) {
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+}
+
+function StatusPill({ event }: { event: ElectricityEvent }) {
+  return <span className={`record-status${event.restored_at ? " record-status--restored" : " record-status--open"}`}>{event.restored_at ? "Restoration recorded" : "Marked ongoing"}</span>;
+}
+
+function EventRows({ events, areas, limit }: { events: ElectricityEvent[]; areas: Area[]; limit?: number }) {
+  const list = limit ? events.slice(0, limit) : events;
+  if (!list.length) return <div className="real-empty"><Zap size={17} /><strong>No outage reports yet</strong><span>Your submitted reports will appear here.</span></div>;
+  return <div className="real-record-list">{list.map((event) => <article className="real-record" key={event.id}>
+    <span className="real-record-icon"><Zap size={16} /></span><div className="real-record-copy"><strong>{areaName(event.area_id, areas)}</strong><span>Started {dateLabel(event.started_at)} · submitted {dateLabel(event.reported_at)}</span>{event.description && <p>{event.description}</p>}</div><StatusPill event={event} />
+  </article>)}</div>;
+}
+
+function ExpenseRows({ expenses, limit }: { expenses: Expense[]; limit?: number }) {
+  const list = limit ? expenses.slice(0, limit) : expenses;
+  if (!list.length) return <div className="real-empty"><Fuel size={17} /><strong>No expenses recorded</strong><span>Personal energy expenses will appear when available.</span></div>;
+  return <div className="real-record-list">{list.map((expense) => <article className="real-record" key={expense.id}>
+    <span className="real-record-icon real-record-icon--expense"><Fuel size={16} /></span><div className="real-record-copy"><strong>{expense.category.replaceAll("_", " ")}</strong><span>{dateLabel(expense.occurred_at)}{expense.description ? ` · ${expense.description}` : ""}</span></div><strong className="expense-record-amount">{formatCurrencyAmount(Number(expense.amount), expense.currency_code)}</strong>
+  </article>)}</div>;
+}
+
+function CurrencyTotals({ expenses }: { expenses: Expense[] }) {
+  const totals = useMemo(() => expenses.reduce<Record<string, number>>((all, expense) => {
+    all[expense.currency_code] = (all[expense.currency_code] ?? 0) + Number(expense.amount);
+    return all;
+  }, {}), [expenses]);
+  if (!Object.keys(totals).length) return <div className="real-empty real-empty--compact"><Fuel size={16} /><span>No personal expense data yet.</span></div>;
+  return <div className="currency-totals">{Object.entries(totals).map(([currency, total]) => <div key={currency}><span>{currency} recorded</span><strong>{formatCurrencyAmount(total, currency)}</strong></div>)}</div>;
+}
+
+export function AuthDashboard({ profile, data, loading, error, retry, onNavigate, onReport }: {
+  profile: Profile; data: DashboardData; loading: boolean; error: string | null; retry: () => void;
+  onNavigate: (page: PageKey) => void; onReport: () => void;
+}) {
+  const openCount = data.events.filter((event) => !event.restored_at).length;
+  const latest = data.events[0];
+  return <motion.div className="page-stack auth-data-page" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28 }}>
+    <section className="welcome-row"><div><div className="eyebrow"><span className="eyebrow-line" /> PERSONAL ENERGY RECORD</div><h1>Welcome, <span>{profile.display_name}.</span></h1><p className="welcome-copy">Your GridReceipt records, with the source and timing kept clear.</p></div><button className="button-primary real-report-action" onClick={onReport}><Zap size={16} /> Report an outage</button></section>
+    <QueryStatus loading={loading} error={error} retry={retry} />
+    {!loading && !error && <>
+      <section className="snapshot-card real-summary-card"><div className="snapshot-topline"><span className="snapshot-label"><span className="snapshot-live-dot" /> YOUR LATEST OUTAGE REPORT</span><span className="account-pill"><ShieldCheck size={12} /> PRIVATE TO YOU</span></div>
+        {latest ? <div className="snapshot-main"><div className="snapshot-icon"><Radio size={20} /></div><div><span className="snapshot-overline">{latest.restored_at ? "Restoration recorded" : "Marked ongoing in your report"}</span><h2>{areaName(latest.area_id, data.areas)}</h2><p>Started {dateLabel(latest.started_at)} · submitted {dateLabel(latest.reported_at)}</p></div></div> : <div className="snapshot-main"><div className="snapshot-icon"><Radio size={20} /></div><div><span className="snapshot-overline">No report has been submitted</span><h2>Your record starts with you.</h2><p>Report an outage you experienced to create a private record.</p></div></div>}
+        <div className="snapshot-bottom"><div className="snapshot-footnote"><CircleHelp size={14} /><span>Your report is a personal record, not a live area supply reading.</span></div><button className="text-button text-button--light" onClick={() => onNavigate("activity")}>View my activity <ArrowRight size={14} /></button></div>
+      </section>
+      <div className="section-title-row section-title-row--metrics"><div><h2>Your records</h2><span className="section-subtitle">Private information from your account</span></div><span className="account-pill">{profile.account_type === "business" ? "BUSINESS" : "HOUSEHOLD"}</span></div>
+      <section className="metric-grid real-metric-grid" aria-label="Personal record counts">
+        <article className="metric-card metric-card--index"><div className="metric-card__top"><span className="metric-icon metric-icon--green"><Zap size={16} /></span><span className="metric-context">YOUR ACCOUNT</span></div><div className="metric-value">{data.events.length}<small className="metric-unit">reports</small></div><div className="metric-label">Outage reports you created</div><div className="metric-caption">Not a community-wide count</div></article>
+        <article className="metric-card"><div className="metric-card__top"><span className="metric-icon metric-icon--orange"><Activity size={16} /></span><span className="metric-context">YOUR ACCOUNT</span></div><div className="metric-value">{openCount}<small className="metric-unit">open</small></div><div className="metric-label">Reports without restoration</div><div className="metric-caption">Based on your saved report status</div></article>
+        <article className="metric-card"><div className="metric-card__top"><span className="metric-icon metric-icon--violet"><Fuel size={16} /></span><span className="metric-context">YOUR ACCOUNT</span></div><div className="metric-value">{data.expenses.length}<small className="metric-unit">records</small></div><div className="metric-label">Energy expenses</div><div className="metric-caption">Amounts stay grouped by currency below</div></article>
+      </section>
+      <div className="auth-dashboard-columns">
+        <section className="profile-card"><div className="section-title-row"><div><h2>Your outage reports</h2><span className="section-subtitle">Only reports saved to your account</span></div><button className="text-button" onClick={() => onNavigate("activity")}>All activity <ArrowRight size={14} /></button></div><EventRows events={data.events} areas={data.areas} limit={3} /></section>
+        <section className="profile-card"><div className="section-title-row"><div><h2>Your energy expenses</h2><span className="section-subtitle">Totals grouped by currency</span></div><Fuel size={17} /></div><CurrencyTotals expenses={data.expenses} /><ExpenseRows expenses={data.expenses} limit={3} /></section>
+      </div>
+      <section className="profile-card"><div className="section-title-row"><div><h2>Area reference</h2><span className="section-subtitle">{data.areas.length} configured {data.areas.length === 1 ? "area" : "areas"}</span></div><button className="text-button" onClick={() => onNavigate("map")}>Explore map <ArrowRight size={14} /></button></div><div className="area-reference-note"><CircleHelp size={15} /><span>The deployed schema contains no area-level reliability aggregate yet. GridReceipt will show an insufficient-data state until reviewed real evidence supports a summary.</span></div></section>
+      {profile.account_type === "business" && <section className="profile-card"><div className="section-title-row"><div><h2>Business impact</h2><span className="section-subtitle">Private business records</span></div><Building2 size={17} /></div>{data.businessImpact.length ? data.businessImpact.map((item) => <article className="real-record" key={item.id}><span className="real-record-icon"><Building2 size={16} /></span><div className="real-record-copy"><strong>{item.productive_hours_lost} productive hours reported lost</strong><span>{item.operations_stopped ? "Operations were marked stopped" : "Operations were marked active"} · {dateLabel(item.created_at)}</span></div>{item.estimated_financial_impact !== null && <span>{formatCurrencyAmount(Number(item.estimated_financial_impact), item.estimated_impact_currency_code ?? "NGN")} estimate</span>}</article>) : <div className="real-empty real-empty--compact"><Building2 size={16} /><span>No business impact records yet.</span></div>}</section>}
+      {profile.account_type === "household" && <div className="business-activation-note"><ShieldCheck size={15} /><span>Business impact records are not requested for household profiles. Only a trusted server-side operation can assign business access.</span></div>}
+    </>}
+  </motion.div>;
+}
+
+export function AuthMapPage({ areas }: { areas: Area[] }) {
+  const mappable = areas.filter((area) => area.centroid_latitude != null && area.centroid_longitude != null);
+  return <motion.div className="page-stack subpage auth-data-page" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28 }}>
+    <div className="subpage-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> AREA DIRECTORY</div><h1>Areas, <span>with context.</span></h1><p>Configured area references from GridReceipt.</p></div><span className="account-pill">{areas.length} AREAS</span></div>
+    <section className="map-explorer-card"><div className="map-toolbar"><div className="map-location-chip"><MapPin size={15} /><strong>Configured service areas</strong></div><span className="map-data-note-text">No live reliability overlay available</span></div>
+      {areas.length ? <><div className="map-large-container"><Suspense fallback={<div className="map-loading">Loading area map…</div>}><AreasMap areas={areas} large /></Suspense></div><div className="area-directory-list">{areas.map((area) => <article className="real-record" key={area.id}><span className="real-record-icon"><MapPin size={15} /></span><div className="real-record-copy"><strong>{area.neighborhood_name ?? area.locality}</strong><span>{areaLabel(area)}</span></div><span className="insufficient-label">Reliability data unavailable</span></article>)}</div></> : <div className="real-empty real-empty--large"><MapPin size={21} /><strong>No areas configured yet</strong><span>Area references will appear here when they are added to GridReceipt.</span></div>}
+      <div className="area-reference-note"><CircleHelp size={15} /><span>No reliability score or outage status is inferred from isolated PulseCheck snapshots. Map markers are only area centroids; individual user coordinates are never queried or shown.</span></div>
+      {areas.length > 0 && mappable.length === 0 && <p className="small-muted">Configured areas do not yet have public centroids for mapping.</p>}
+    </section>
+  </motion.div>;
+}
+
+export function AuthActivityPage({ data }: { data: DashboardData }) {
+  const items = useMemo(() => [
+    ...data.events.map((event) => ({ id: `outage-${event.id}`, date: event.reported_at, title: event.restored_at ? "Outage report · restoration recorded" : "Outage report · ongoing", detail: `${areaName(event.area_id, data.areas)} · started ${dateLabel(event.started_at)}`, icon: <Zap size={16} /> })),
+    ...data.expenses.map((expense) => ({ id: `expense-${expense.id}`, date: expense.created_at, title: "Energy expense recorded", detail: `${expense.category.replaceAll("_", " ")} · ${formatCurrencyAmount(Number(expense.amount), expense.currency_code)}`, icon: <Fuel size={16} /> })),
+  ].sort((a, b) => Date.parse(b.date) - Date.parse(a.date)), [data]);
+  return <motion.div className="page-stack subpage auth-data-page" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28 }}>
+    <div className="subpage-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> PRIVATE ACCOUNT RECORD</div><h1>Your activity, <span>in context.</span></h1><p>Only outages and expenses associated with your signed-in account.</p></div><span className="account-pill"><ShieldCheck size={13} /> PRIVATE</span></div>
+    <section className="activity-page-card">{items.length ? <div className="activity-timeline">{items.map((item) => <article className="timeline-item" key={item.id}><span className="timeline-icon timeline-icon--outage">{item.icon}</span><div className="timeline-copy"><div className="timeline-title-row"><strong>{item.title}</strong><span className="private-tag">YOUR RECORD</span></div><p>{item.detail}</p></div><time>{dateLabel(item.date)}</time></article>)}</div> : <div className="real-empty real-empty--large"><Clock3 size={21} /><strong>No activity yet</strong><span>Your own outage reports and expenses will appear here as you add them.</span></div>}
+      <div className="activity-privacy"><ShieldCheck size={15} /><span>Community activity is not shown here because individual private records are not exposed as a public feed.</span></div>
+    </section>
+  </motion.div>;
+}
+
+export function AuthProfilePage({ profile }: { profile: Profile }) {
+  const { saveDisplayName, signOut } = useAuth();
+  const [displayName, setDisplayName] = useState(profile.display_name);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const handleSignOut = async () => {
+    setError("");
+    try { await signOut(); }
+    catch { setError("Sign out could not be completed. Check your connection and try again."); }
+  };
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (displayName.trim().length < 2) { setError("Display name must contain at least 2 characters."); return; }
+    setBusy(true); setError(""); setNotice("");
+    try { await saveDisplayName(displayName); setNotice("Display name updated."); }
+    catch { setError("We couldn't update your profile. Please try again."); }
+    finally { setBusy(false); }
+  };
+  return <motion.div className="page-stack subpage auth-data-page" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28 }}>
+    <div className="subpage-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> ACCOUNT & PRIVACY</div><h1>Profile & <span>privacy.</span></h1><p>Your profile is protected by the database's owner policies.</p></div><span className="account-pill">{profile.account_type.toUpperCase()}</span></div>
+    <div className="profile-grid">
+      <section className="profile-card profile-card--identity"><div className="profile-avatar"><UserRound size={26} /></div><div className="profile-identity-copy"><span className="private-tag">SIGNED IN</span><h2>{profile.display_name}</h2><p>Your profile belongs to this account.</p></div><button className="button-muted signout-action" onClick={() => void handleSignOut()}>Sign out</button></section>
+      <section className="profile-card"><div className="profile-card-heading"><span className="profile-card-icon"><ShieldCheck size={17} /></span><div><h2>Profile details</h2><p>Only your display name can be edited here</p></div></div><form className="profile-edit-form" onSubmit={submit}><label htmlFor="profile-display-name">Display name</label><input id="profile-display-name" value={displayName} maxLength={80} onChange={(event) => setDisplayName(event.target.value)} /><label>Account type</label><div className="read-only-type"><span>{profile.account_type === "business" ? <Building2 size={15} /> : <UserRound size={15} />}{profile.account_type}</span><small>Assigned by trusted server-side operations</small></div>{error && <div className="auth-message auth-message--error" role="alert">{error}</div>}{notice && <div className="auth-message auth-message--success" role="status">{notice}</div>}<button className="button-primary" disabled={busy}>{busy ? "Saving…" : "Save display name"}<ArrowRight size={15} /></button></form></section>
+      <section className="profile-card"><div className="profile-card-heading"><span className="profile-card-icon profile-card-icon--green"><CircleHelp size={17} /></span><div><h2>Data boundaries</h2><p>How GridReceipt keeps records appropriately scoped</p></div></div><div className="privacy-rule"><span><CheckCircle2 size={14} /></span><p>Outages, expenses, and business impact are fetched under your authenticated session and RLS policies.</p></div><div className="privacy-rule"><span><CheckCircle2 size={14} /></span><p>Profile account type is read-only in this app. Household users cannot grant themselves business access.</p></div><div className="privacy-rule"><span><CheckCircle2 size={14} /></span><p>Personal coordinates are not queried or shown on the area directory map.</p></div></section>
+    </div>
+  </motion.div>;
+}

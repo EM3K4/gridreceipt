@@ -1,0 +1,78 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { ArrowRight, Check, CircleHelp, Clock3, MapPin, X, Zap } from "lucide-react";
+import type { Area } from "../lib/data";
+import { areaLabel, createOutageReport } from "../lib/data";
+import { supabase } from "../lib/supabase";
+
+function localDateTimeValue() {
+  const now = new Date();
+  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  return now.toISOString().slice(0, 16);
+}
+
+export function RealReportDialog({ open, onClose, areas, userId, onCreated }: { open: boolean; onClose: () => void; areas: Area[]; userId: string; onCreated: () => void }) {
+  const [areaId, setAreaId] = useState("");
+  const [startedAt, setStartedAt] = useState(localDateTimeValue);
+  const [description, setDescription] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setAreaId(areas[0]?.id ?? "");
+    setStartedAt(localDateTimeValue());
+    setDescription("");
+    setError("");
+    setSuccess(false);
+  }, [open, areas]);
+
+  const close = () => {
+    if (!busy) onClose();
+  };
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!supabase) { setError("Supabase is not configured."); return; }
+    if (!areaId) { setError("There are no areas available to attach to this report yet."); return; }
+    const startDate = new Date(startedAt);
+    if (!startedAt || Number.isNaN(startDate.valueOf()) || startDate.valueOf() > Date.now()) {
+      setError("The outage start time must be in the past or present.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await createOutageReport(supabase, userId, { areaId, startedAt: startDate.toISOString(), description });
+      setSuccess(true);
+      onCreated();
+    } catch {
+      setError("We couldn't save this report. Check your connection and try again. Your database access policies remain in force.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return <AnimatePresence>{open && <motion.div className="dialog-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
+    <motion.section className="report-dialog real-report-dialog" role="dialog" aria-modal="true" aria-labelledby="real-report-title" initial={{ opacity: 0, y: 18, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12, scale: .98 }} transition={{ duration: .2 }}>
+      <div className="report-dialog__top"><span className="report-dialog__icon"><Zap size={19} fill="currentColor" /></span><button className="icon-button" onClick={close} aria-label="Close report form"><X size={19} /></button></div>
+      {!success ? <>
+        <div className="eyebrow"><span className="eyebrow-line" /> PRIVATE COMMUNITY REPORT</div><h2 id="real-report-title">Report an outage</h2>
+        <p className="report-dialog__intro">This report will be saved to your account under the database's row-level access policy.</p>
+        {error && <div className="auth-message auth-message--error" role="alert">{error}</div>}
+        {areas.length === 0 && <div className="auth-message auth-message--info" role="status">No areas are configured yet, so a report cannot be submitted. Please try again when area references are available.</div>}
+        <form onSubmit={submit}>
+          <label className="field-label" htmlFor="real-report-area">Area</label>
+          <div className="field-wrap"><MapPin size={16} /><select id="real-report-area" value={areaId} onChange={(event) => setAreaId(event.target.value)} required disabled={!areas.length || busy}><option value="" disabled>Select an area</option>{areas.map((area) => <option value={area.id} key={area.id}>{areaLabel(area)}</option>)}</select></div>
+          <label className="field-label" htmlFor="real-report-start">When did it start?</label>
+          <div className="field-wrap"><Clock3 size={16} /><input id="real-report-start" type="datetime-local" value={startedAt} max={localDateTimeValue()} onChange={(event) => setStartedAt(event.target.value)} required disabled={busy} /></div>
+          <label className="field-label" htmlFor="real-report-description">Description <span>Optional</span></label>
+          <textarea id="real-report-description" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Add helpful context without names or private details." rows={3} maxLength={1000} disabled={busy} />
+          <div className="report-privacy"><CircleHelp size={14} /><span>Submitted time is recorded separately. Private coordinates are not collected or displayed.</span></div>
+          <button className="button-primary report-submit" type="submit" disabled={busy || !areas.length}>{busy ? "Saving report…" : "Save outage report"}<ArrowRight size={16} /></button>
+        </form>
+      </> : <div className="report-review"><div className="review-check"><Check size={23} /></div><div className="eyebrow"><span className="eyebrow-line" /> REPORT SAVED</div><h2 id="real-report-title">Your outage report is saved.</h2><p className="report-dialog__intro">It is available only through your signed-in account and remains editable according to the database policies.</p><div className="review-summary"><span><MapPin size={15} /> Area</span><strong>{areaLabel(areas.find((area) => area.id === areaId)!)}</strong><span><Clock3 size={15} /> Outage began</span><strong>{new Date(startedAt).toLocaleString()}</strong></div><div className="review-actions"><button className="button-primary" onClick={close}>Done <Check size={15} /></button></div></div>}
+    </motion.section>
+  </motion.div>}</AnimatePresence>;
+}

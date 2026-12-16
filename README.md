@@ -1,64 +1,80 @@
 # GridReceipt
 
-GridReceipt is a community-powered electricity reliability intelligence platform. This repository currently contains the project foundation only; application screens and runtime code have not been started.
+GridReceipt is a community-powered electricity reliability intelligence platform helping households and businesses understand, report, and track electricity reliability in their areas, starting in Nigeria. **Making electricity reliability measurable.**
 
-## Approved architecture
+## Stack
 
-- React, TypeScript and Vite for the client application
-- Mobile-first Progressive Web App
-- Supabase for PostgreSQL, authentication and Row Level Security
-- Tailwind CSS for styling
-- Framer Motion for motion
-- IndexedDB for offline persistence and synchronization
-- Leaflet with OpenStreetMap for maps
-- Cloudflare Pages for deployment
+- React, TypeScript, Vite, Tailwind CSS, and Framer Motion
+- Supabase Auth, PostgreSQL, and Row Level Security
+- Leaflet and OpenStreetMap
+- Vite PWA manifest and service worker
+- IndexedDB and Cloudflare Pages are planned; offline sync is not implemented yet
 
-Dependencies are intentionally not installed yet. Add them in a staged implementation when the relevant application work begins.
+## Run locally
 
-## Getting started
+1. Install Node.js 22.12+ and npm.
+2. Run `npm install`.
+3. Copy `.env.example` to `.env.local` and fill in the Supabase project URL and public publishable key. Legacy anon keys are accepted for compatibility. Never put secrets or a service-role key in a `VITE_` variable.
+4. In Supabase Auth URL configuration, allow the local Vite origin and each production origin for email confirmation redirects.
+5. Run `npm run dev` and open the local URL printed by Vite.
+6. Run `npm test` for frontend foundation tests and `npm run build` for a production build. Use `npm run preview` to preview `dist/`.
 
-1. Install a current Node.js LTS release and npm.
-2. Copy `.env.example` to `.env.local` and fill in the values for your own Supabase project.
-3. Install dependencies after the initial app scaffold is approved and added.
-4. Run the development and build scripts defined in `package.json` once it exists.
+## Authentication and profile setup
 
-Never commit `.env.local`, real API keys, access tokens, service role keys, or other credentials. The browser app must use only the Supabase anon/publishable key; keep service role credentials in trusted server-side environments.
+The app supports email/password sign-up and sign-in, persistent SDK-managed sessions, automatic token refresh, sign-out, and a protected authenticated workspace. If email confirmation is enabled in Supabase Auth, confirm the email and sign in before finishing profile setup. Missing profiles are created after an authenticated session exists because the deployed database has no auth-user profile trigger.
 
-## Environment variables
+Onboarding inserts only `id` and `display_name`. PostgreSQL supplies `account_type = 'household'` by default. The client neither sends nor updates `account_type`; the profile screen treats it as read-only. Choosing the business onboarding path expresses intent only. The choice is not stored or submitted as an activation request. A trusted server-side process must assign `business` before business-impact access is enabled.
 
-See `.env.example` for the client-side variables planned for the Vite app. Vite exposes variables prefixed with `VITE_` to browser code, so only public values belong there. Do not add secrets to any `VITE_` variable.
+Only the public project URL and publishable/legacy anon key are used in the browser. The client never bypasses RLS. Client-side role guards avoid unnecessary business-impact queries, but database policies enforce authorization.
+
+## Authenticated data
+
+The signed-in workspace reads:
+
+- Shared rows from the public `areas` directory.
+- The user's own `electricity_events` and `expenses`, filtered to the signed-in ID and protected by RLS.
+- `business_impact` only when the database profile says `account_type = 'business'`; RLS independently enforces that access.
+
+The authenticated report form inserts an outage into the signed-in user's own `electricity_events` record. It does not collect or display precise coordinates. It uses the database's default `reported_at`, separate from the supplied `started_at`.
+
+The deployed schema has no area-level reliability aggregate, so the authenticated experience shows no community reliability score, live outage state, or inferred supply availability. Areas are displayed as directory references; no reliability class is guessed from isolated PulseCheck responses. Expenses are displayed per currency, never combined across different currencies. Community activity and private individual records are kept separate.
+
+Expense creation, business-impact creation, trusted business activation, offline IndexedDB persistence/synchronization, and community-level reliability aggregation are not implemented. No fake auth or backend behavior is used.
+
+## Demonstration preview
+
+The sign-in page has an explicit **Explore the demonstration** entry point. It is isolated from the authenticated workspace and uses only fixtures in `src/data/demo.ts`. Sample values and map states are labeled as demonstration data and are never written to Supabase or shown as live values.
 
 ## Repository layout
 
-- `src/` — future React and TypeScript application source
-- `public/` — future static assets and PWA metadata
-- `docs/` — architecture and implementation notes as they are approved
-- `.env.example` — placeholder-only environment variable template
+- `src/components/` — authentication, onboarding, app shell, dashboard, maps, and report forms
+- `src/hooks/` — authenticated dashboard data loading
+- `src/lib/` — Supabase client, session state, profile helpers, and database queries
+- `src/data/demo.ts` — isolated layout-only sample values
+- `public/` — PWA icons
+- `supabase/config.jsonc` — local Supabase CLI configuration
+- `supabase/migrations/` — ordered SQL migration history
+- `supabase/tests/` — pgTAP database access and integrity tests
 
-## Architecture notes
+## Database and RLS
 
-- Keep the client mobile-first and resilient to intermittent connectivity.
-- Persist queued reports and synchronization state in IndexedDB; define conflict and retry behavior before implementing sync.
-- Enforce access and data policies in PostgreSQL with Supabase Row Level Security. Client-side checks are not an authorization boundary.
-- Use Leaflet with OpenStreetMap and document tile attribution and any provider constraints when maps are implemented.
-- Deploy the static Vite output to Cloudflare Pages after build configuration is established.
+The hosted project reference is `jfjkvrfvwziwprdhxxhh`. Its schema was inspected read-only during this frontend phase. It contains nine public tables: `profiles`, `areas`, `user_locations`, `electricity_events`, `expenses`, `business_impact`, `pulsecheck_prompts`, `pulsecheck_assignments`, and `pulsecheck_responses`. All nine have RLS enabled. The existing initial migration represents this deployed foundation; do not reapply it. This frontend task did not apply SQL, add migrations, or change the remote schema.
 
-## Implementation scope
+Important database decisions:
 
-This foundation does not include UI, database schema, authentication flows, map screens, service workers, or deployment configuration. Those will be delivered in focused stages.
+- Only `areas` is available to anonymous reads. Profiles, locations, outages, expenses, business-impact records, assignments, prompts, and responses are private according to their policies.
+- Profiles are owner-scoped. The authenticated role can insert `id`, `display_name`, and `avatar_url`; `account_type` defaults to `household`. Authenticated clients cannot insert or update the account type.
+- Business-impact insert/update policies require the user's profile to have the trusted `business` account type. A household user cannot grant that access in the browser.
+- Outages are one record with `started_at` and nullable `restored_at`. The server supplies `reported_at`, the report-submission time.
+- PulseCheck responses are snapshots with separate observation/submission times. Offline submissions are constrained by delivery, ownership, cancellation, and original observation window rules.
+- No private user coordinates are queried for the map or included in public views.
 
-## Supabase development and migration workflow
+`supabase/tests/initial_schema_rls.test.sql` includes database tests for anonymous private-data denial, household business-impact denial, owner isolation, outage lifecycle, and PulseCheck workflows. Run those through a local PostgreSQL/Supabase test stack (for example `npx supabase start`, `npx supabase db reset`, and `npx supabase test db`). This project was not modified remotely in this phase.
 
-The local Supabase CLI configuration is in `supabase/config.jsonc`, and ordered SQL migrations live in `supabase/migrations/`. The configured local project name is `GridReceipt`; the hosted Supabase project reference is `jfjkvrfvwziwprdhxxhh`.
+### Migration workflow
 
-The scaffold was generated with Supabase CLI 3.6.0, whose default format is JSONC. The CLI recognizes both `config.jsonc` and `config.toml`; validate the checked-in file locally with `npx supabase config validate`. This command does not contact the Supabase API. If a tool requires TOML, the CLI can convert formats with `npx supabase config convert --to toml` (conversion keeps a `.bak` copy, so review and clean up the backup deliberately).
+The repository uses the checked-in Supabase CLI `config.jsonc` format. CLI v3.4+ initializes new projects with JSONC; retain the current configuration format unless intentionally migrating it. Create each future schema change as a new timestamped migration with `npx supabase migration new <descriptive_name>`. Review the SQL and pgTAP tests, run them locally, commit the migration and tests together, and use an explicit remote dry run before any separately approved deployment. Never edit a migration that has already been applied to a shared database.
 
-Keep migrations synchronized through Git:
+## Maps and PWA
 
-1. Create each schema change as a new, timestamped migration with `npx supabase migration new <descriptive_name>`; do not edit a migration after it has been applied to any shared database. Validate the local CLI configuration with `npx supabase config validate` after config changes.
-2. Review the SQL before applying it. Use `npx supabase db reset` to rebuild the local database from committed migrations when a local Supabase stack is running.
-3. Commit and share migration files before deploying them. After linking and authenticating the CLI to the intended hosted project, preview pending changes with `npx supabase db push --remote --dry-run`.
-4. Apply to the hosted database only after review and explicit deployment approval, using `npx supabase db push --remote`. In CLI v3, database commands target the local database by default; `--remote` explicitly selects the linked hosted project.
-5. Avoid making schema changes directly in the Dashboard. If an out-of-band change is necessary, reconcile it into a reviewed migration before proceeding so Git remains the shared source of migration history.
-
-The initial migration file is an empty, comment-only placeholder. No tables or policies have been defined, and no SQL has been applied to the hosted project.
+OpenStreetMap tiles are attributed in the UI and require network access. Markers use only public area centroids; user locations are not queried or displayed. The PWA plugin generates a manifest and precached app shell. IndexedDB-based report storage, tile caching, and offline synchronization are future work.
