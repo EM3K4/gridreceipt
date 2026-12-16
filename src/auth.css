@@ -69,6 +69,7 @@
 .real-record-copy strong { overflow: hidden; color: var(--ink-strong); font-size: 11px; font-weight: 670; text-overflow: ellipsis; }
 .real-record-copy span, .real-record-copy p { margin: 0; color: var(--muted); font-size: 9px; line-height: 1.5; }
 .real-record-copy p { color: var(--ink); }
+.record-action { justify-self: start; margin-top: 2px; }
 .record-status { flex: 0 0 auto; color: #b27e2c; font-size: 9px; }
 .record-status--restored { color: #6b9840; }
 .expense-record-amount { flex: 0 0 auto; color: var(--ink-strong); font-size: 11px; }

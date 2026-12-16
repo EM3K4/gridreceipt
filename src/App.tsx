@@ -7,8 +7,11 @@ import { DashboardPage } from "./components/DashboardPage";
 import { DemoNotice } from "./components/DemoNotice";
 import { ReportDialog } from "./components/ReportDialog";
 import { RealReportDialog } from "./components/RealReportDialog";
+import { RestoreOutageDialog } from "./components/RestoreOutageDialog";
 import { ActivityPage, MapPage, ProfilePage } from "./components/SecondaryPages";
 import { useDashboardData } from "./hooks/useDashboardData";
+import type { ElectricityEvent } from "./lib/data";
+import { areaLabel } from "./lib/data";
 import { resolveProfileGate } from "./lib/profileState";
 import { protectedPageForPath, protectedPagePaths } from "./lib/routes";
 
@@ -59,9 +62,11 @@ function DemoWorkspace({ onExit }: { onExit: () => void }) {
 
 function AuthenticatedWorkspace() {
   const { user, profile, signOut } = useAuth();
-  const { data, loading, error, refresh } = useDashboardData(user!.id, profile!.account_type);
+  const { data, loading, error, refreshError, refresh } = useDashboardData(user!.id, profile!.account_type);
   const [activePage, setActivePage] = useProtectedPage();
   const [reportOpen, setReportOpen] = useState(false);
+  const [restoreTarget, setRestoreTarget] = useState<ElectricityEvent | null>(null);
+  const [restoreOpen, setRestoreOpen] = useState(false);
   const [dark, setDark] = useState(getInitialTheme);
   const [signOutError, setSignOutError] = useState("");
 
@@ -75,15 +80,22 @@ function AuthenticatedWorkspace() {
     catch { setSignOutError("Sign out could not be completed. Check your connection and try again."); }
   };
 
+  const startRestore = (event: ElectricityEvent) => { setRestoreTarget(event); setRestoreOpen(true); };
+  const restoreArea = restoreTarget ? data.areas.find((area) => area.id === restoreTarget.area_id) : undefined;
+  const areasStatus = loading ? "loading" : error ? "error" : "ready";
+  const pagesReady = !loading && !error;
+
   return <div className="app-root" data-theme={dark ? "dark" : "light"}>
     <AppShell activePage={activePage} onNavigate={setActivePage} onReport={() => setReportOpen(true)} dark={dark} onToggleTheme={toggleTheme} demoMode={false} profileName={profile!.display_name} profileSubtitle={profile!.account_type === "business" ? "Business account" : "Household account"} areaName="Your records" onSignOut={() => void handleSignOut()}>
       {signOutError && <div className="auth-message auth-message--error" role="alert">{signOutError}</div>}
-      {activePage === "home" && <AuthDashboard profile={profile!} data={data} loading={loading} error={error} retry={refresh} onNavigate={setActivePage} onReport={() => setReportOpen(true)} />}
-      {activePage === "map" && <><QueryStatus loading={loading} error={error} retry={refresh} /><AuthMapPage areas={data.areas} /></>}
-      {activePage === "activity" && <><QueryStatus loading={loading} error={error} retry={refresh} /><AuthActivityPage data={data} /></>}
+      {refreshError && <div className="query-state query-state--error" role="alert"><strong>Couldn't refresh</strong><span>We couldn't refresh your records. Showing what was loaded earlier.</span><button className="outline-button" onClick={refresh}>Try again</button></div>}
+      {activePage === "home" && <AuthDashboard profile={profile!} data={data} loading={loading} error={error} retry={refresh} onNavigate={setActivePage} onReport={() => setReportOpen(true)} onRestore={startRestore} />}
+      {activePage === "map" && <><QueryStatus loading={loading} error={error} retry={refresh} />{pagesReady && <AuthMapPage areas={data.areas} />}</>}
+      {activePage === "activity" && <><QueryStatus loading={loading} error={error} retry={refresh} />{pagesReady && <AuthActivityPage data={data} onRestore={startRestore} />}</>}
       {activePage === "profile" && <AuthProfilePage profile={profile!} />}
     </AppShell>
-    <RealReportDialog open={reportOpen} onClose={() => setReportOpen(false)} areas={data.areas} userId={user!.id} onCreated={refresh} />
+    <RealReportDialog open={reportOpen} onClose={() => setReportOpen(false)} areas={data.areas} areasStatus={areasStatus} onRetryAreas={refresh} userId={user!.id} onCreated={refresh} />
+    <RestoreOutageDialog open={restoreOpen} onClose={() => setRestoreOpen(false)} event={restoreTarget} areaName={restoreArea ? areaLabel(restoreArea) : "your area"} userId={user!.id} onRestored={refresh} />
   </div>;
 }
 

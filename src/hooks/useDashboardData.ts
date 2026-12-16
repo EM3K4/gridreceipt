@@ -1,14 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
-import { fetchDashboardData, type DashboardData } from "../lib/data";
+import { useCallback, useEffect, useReducer, useState } from "react";
+import { fetchDashboardData } from "../lib/data";
+import { initialDashboardLoadState, reduceDashboardLoad, selectDashboardStatus } from "../lib/dashboardState";
 import type { AccountType } from "../lib/profiles";
 import { supabase } from "../lib/supabase";
 
-const empty: DashboardData = { areas: [], events: [], expenses: [], businessImpact: [] };
-
 export function useDashboardData(userId: string, accountType: AccountType) {
-  const [data, setData] = useState<DashboardData>(empty);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [state, dispatch] = useReducer(reduceDashboardLoad, initialDashboardLoadState);
   const [revision, setRevision] = useState(0);
 
   const refresh = useCallback(() => setRevision((current) => current + 1), []);
@@ -16,22 +13,18 @@ export function useDashboardData(userId: string, accountType: AccountType) {
   useEffect(() => {
     let active = true;
     if (!supabase) {
-      setData(empty);
-      setLoading(false);
-      setError("Supabase is not configured.");
+      dispatch({ type: "FETCH_FAILED", message: "Supabase is not configured." });
       return () => { active = false; };
     }
-    setLoading(true);
-    setError(null);
+    dispatch({ type: "FETCH_STARTED" });
     void fetchDashboardData(supabase, userId, accountType).then((next) => {
-      if (active) setData(next);
+      if (active) dispatch({ type: "FETCH_SUCCEEDED", data: next });
     }).catch(() => {
-      if (active) setError("We couldn't load your records. Check your connection and try again.");
-    }).finally(() => {
-      if (active) setLoading(false);
+      if (active) dispatch({ type: "FETCH_FAILED", message: "We couldn't load your records. Check your connection and try again." });
     });
     return () => { active = false; };
   }, [userId, accountType, revision]);
 
-  return { data, loading, error, refresh };
+  const { loading, error, refreshError, refreshing } = selectDashboardStatus(state);
+  return { data: state.data, loading, error, refreshError, refreshing, refresh };
 }
