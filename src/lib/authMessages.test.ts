@@ -24,6 +24,12 @@ test("email code failures get specific messages from the error code", () => {
   assert.match(messageForAuthError(withCode("User already registered", "user_already_exists")), /already exists/);
 });
 
+test("the server's resend cooldown is described without its raw wording", () => {
+  const message = messageForAuthError(new Error("For security purposes, you can only request this after 41 seconds."));
+  assert.equal(message, "Please wait a moment before requesting another code.");
+  assert.doesNotMatch(message, /security purposes|41/);
+});
+
 test("code failures never show the server's raw wording", () => {
   const raw = Object.assign(new Error("duplicate key value violates unique constraint users_email_key"), { code: "unexpected_failure" });
   assert.equal(messageForAuthError(raw), "We couldn't complete that request. Please try again.");

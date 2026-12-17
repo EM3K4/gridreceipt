@@ -9,6 +9,7 @@ export function messageForAuthError(error: unknown) {
   const rawCode = (error as { code?: unknown }).code;
   const code = typeof rawCode === "string" ? rawCode : "";
   if (code === "otp_expired" || message.includes("expired or is invalid") || message.includes("invalid or has expired")) return "That code is incorrect or has expired. Check the latest email, or request a new code.";
+  if (message.includes("security purposes") && message.includes("seconds")) return "Please wait a moment before requesting another code.";
   if (code === "over_email_send_rate_limit") return "We've sent several emails recently. Please wait a few minutes before requesting another code.";
   if (code === "email_address_invalid" || (message.includes("email address") && message.includes("invalid"))) return "That email address can't be used. Check it for typos and try again.";
   if (code === "otp_disabled" || code === "email_provider_disabled") return "Email sign-in is not available right now.";

@@ -152,6 +152,11 @@ export function parseStoredChallenge(raw: string | null | undefined, now: number
 
 type ChallengeStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
+/** The tab's sessionStorage, or null when the browser blocks it (reading the property itself can throw). */
+export function sessionStorageOrNull(): ChallengeStorage | null {
+  try { return globalThis.sessionStorage ?? null; } catch { return null; }
+}
+
 /** Reads the saved challenge. Stale or malformed entries are removed. Storage failures return null. */
 export function loadStoredChallenge(storage: ChallengeStorage | null | undefined, now: number): OtpChallenge | null {
   if (!storage) return null;

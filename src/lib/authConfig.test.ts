@@ -1,6 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isGoogleAuthEnabled, safeRedirectOrigin } from "./authConfig.ts";
+import { isGoogleAuthEnabled, isLikelyInAppBrowser, safeRedirectOrigin } from "./authConfig.ts";
+
+test("embedded in-app browsers are detected, ordinary browsers are not", () => {
+  const facebook = "Mozilla/5.0 (Linux; Android 13; SM-A135F) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/440.0.0.0;]";
+  const instagram = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/21C62 Instagram 320.0.0";
+  const androidWebView = "Mozilla/5.0 (Linux; Android 13; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0 Mobile Safari/537.36";
+  const chrome = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
+  const safari = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1";
+  const desktop = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+  for (const ua of [facebook, instagram, androidWebView]) assert.equal(isLikelyInAppBrowser(ua), true, ua);
+  for (const ua of [chrome, safari, desktop]) assert.equal(isLikelyInAppBrowser(ua), false, ua);
+  assert.equal(isLikelyInAppBrowser(""), false);
+  assert.equal(isLikelyInAppBrowser(null), false);
+  assert.equal(isLikelyInAppBrowser(undefined), false);
+});
 
 test("Google sign-in is off unless the flag is exactly true", () => {
   assert.equal(isGoogleAuthEnabled(undefined), false);

@@ -170,3 +170,26 @@
   .auth-form input, .onboarding-form input, .profile-edit-form input, .field-wrap input, .report-dialog textarea, .real-report-dialog .field-wrap select { font-size: 16px; }
   .record-action { min-height: 40px; }
 }
+
+/* Email code sign-in, method tabs and the optional Google button. */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.auth-method-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 16px 0 6px; padding: 3px; border: 1px solid #e4eae3; border-radius: 10px; background: #f6f8f5; }
+.auth-method-tab { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #5f6c64; font-size: 11px; font-weight: 650; cursor: pointer; }
+.auth-method-tab:hover { color: #2d3b32; }
+.auth-method-tab--active { border-color: #dfe6df; background: #fff; color: #1a2821; box-shadow: 0 1px 2px rgba(26,40,33,.06); }
+.auth-form input.auth-code-input { height: 54px; padding: 0 13px; font-size: 22px; font-weight: 650; letter-spacing: .5em; text-align: center; font-variant-numeric: tabular-nums; }
+.auth-form input.auth-code-input::placeholder { letter-spacing: .3em; }
+.auth-form input.auth-code-input:disabled { opacity: .6; }
+.auth-hint { margin: 6px 0 0; color: #5f6c64; font-size: 11px; line-height: 1.6; }
+.auth-code-actions { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: space-between; margin-top: 16px; }
+.auth-link-button { min-height: 32px; padding: 0; border: 0; background: none; color: #477329; font-size: 11px; font-weight: 700; cursor: pointer; }
+.auth-link-button:hover:not(:disabled) { text-decoration: underline; }
+.auth-link-button:disabled { color: #8a948d; font-weight: 600; cursor: default; }
+.auth-google-button { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 43px; padding: 0 13px; border: 1px solid #dfe6df; border-radius: 9px; background: #fff; color: #1a2821; font-size: 11px; font-weight: 650; cursor: pointer; }
+.auth-google-button:hover:not(:disabled) { border-color: #b8ce98; background: #f7faef; }
+.auth-google-button:disabled { opacity: .6; cursor: not-allowed; }
+@media (max-width: 680px) {
+  .auth-method-tab, .auth-link-button { min-height: 44px; }
+  .auth-code-actions { gap: 0 18px; }
+  .auth-form input.auth-code-input { font-size: 24px; }
+}

@@ -12,6 +12,16 @@ export function isGoogleAuthEnabled(value: string | null | undefined) {
 }
 
 /**
+ * Google refuses to sign people in from the embedded browsers that social and messaging apps open
+ * links in. Detecting the common ones lets the page steer to an email code instead of a dead end.
+ * This is a best-effort hint from the user agent, never a security check.
+ */
+export function isLikelyInAppBrowser(userAgent: string | null | undefined) {
+  if (!userAgent) return false;
+  return /FBAN|FBAV|FB_IAB|Instagram|MicroMessenger|WhatsApp|Snapchat|TikTok|musical_ly|Twitter|LinkedInApp|Line\/|; wv\)/i.test(userAgent);
+}
+
+/**
  * The origin an OAuth round trip returns to. Only https (or http on localhost for development) is
  * accepted, and only the origin is used: never a path, query or caller-supplied destination.
  */

@@ -5,7 +5,7 @@ import {
   applyServerCooldown, attemptsExhausted, canResend, clearStoredChallenge, formatCountdown, isCompleteOtp, isExpired,
   isInvalidOtpError, isValidEmail, loadStoredChallenge, normalizeEmail, parseRetryAfterSeconds, parseStoredChallenge,
   recordWrongAttempt, sanitizeOtpInput, saveChallenge, secondsUntilExpiry, secondsUntilResend, serializeChallenge,
-  startChallenge, submitBlockReason,
+  sessionStorageOrNull, startChallenge, submitBlockReason,
 } from "./emailOtp.ts";
 
 const T0 = 1_800_000_000_000;
@@ -177,6 +177,10 @@ test("unavailable storage never breaks the flow", () => {
   assert.doesNotThrow(() => clearStoredChallenge(throwing));
   assert.equal(loadStoredChallenge(null, T0), null);
   assert.doesNotThrow(() => saveChallenge(undefined, challenge));
+});
+
+test("sessionStorage is optional: outside a browser the helper returns null", () => {
+  assert.equal(sessionStorageOrNull(), null);
 });
 
 test("the server's resend wait is read from its error text", () => {
