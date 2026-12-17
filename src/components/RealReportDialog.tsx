@@ -4,6 +4,7 @@ import { ArrowRight, Check, CircleHelp, Clock3, MapPin, X, Zap } from "lucide-re
 import type { Area } from "../lib/data";
 import { areaLabel, createOutageReport, reportableAreas } from "../lib/data";
 import { DESCRIPTION_MAX_LENGTH, describeOutageError, toDateTimeLocalValue, validateOutageReport } from "../lib/outageReport";
+import { useDialogFocus } from "../hooks/useDialogFocus";
 import { resolveReportAreaId, shouldResetReportForm } from "../lib/reportForm";
 import { supabase } from "../lib/supabase";
 
@@ -20,6 +21,7 @@ export function RealReportDialog({ open, onClose, areas: allAreas, areasStatus, 
   // What the confirmation shows, captured at submit time so it does not depend on later changes to `areas`.
   const [saved, setSaved] = useState<{ areaLabel: string; startedAtLabel: string } | null>(null);
   const wasOpen = useRef(false);
+  const dialogRef = useRef<HTMLElement>(null);
   // The broad parent area (for example the state) is not a reportable locality.
   const areas = useMemo(() => reportableAreas(allAreas), [allAreas]);
   const areaId = resolveReportAreaId(selectedAreaId, areas);
@@ -41,6 +43,8 @@ export function RealReportDialog({ open, onClose, areas: allAreas, areasStatus, 
     if (!busy) onClose();
   };
 
+  useDialogFocus(open, dialogRef, close);
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!supabase) { setError("Supabase is not configured."); return; }
@@ -61,7 +65,7 @@ export function RealReportDialog({ open, onClose, areas: allAreas, areasStatus, 
   };
 
   return <AnimatePresence>{open && <motion.div className="dialog-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
-    <motion.section className="report-dialog real-report-dialog" role="dialog" aria-modal="true" aria-labelledby="real-report-title" initial={{ opacity: 0, y: 18, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12, scale: .98 }} transition={{ duration: .2 }}>
+    <motion.section ref={dialogRef} className="report-dialog real-report-dialog" role="dialog" aria-modal="true" aria-labelledby="real-report-title" initial={{ opacity: 0, y: 18, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12, scale: .98 }} transition={{ duration: .2 }}>
       <div className="report-dialog__top"><span className="report-dialog__icon"><Zap size={19} fill="currentColor" /></span><button className="icon-button" onClick={close} aria-label="Close report form"><X size={19} /></button></div>
       {!saved ? <>
         <div className="eyebrow"><span className="eyebrow-line" /> PRIVATE COMMUNITY REPORT</div><h2 id="real-report-title">Report an outage</h2>

@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test src/lib/authState.test.ts src/lib/profileState.test.ts src/lib/reportForm.test.ts src/lib/outageReport.test.ts src/lib/dashboardState.test.ts"
+    "test": "node --experimental-strip-types --test src/lib/authState.test.ts src/lib/profileState.test.ts src/lib/reportForm.test.ts src/lib/outageReport.test.ts src/lib/dashboardState.test.ts src/lib/supabaseConfig.test.ts src/lib/fetchTimeout.test.ts src/lib/authMessages.test.ts src/lib/routes.test.ts src/lib/focusTrap.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.120.1",

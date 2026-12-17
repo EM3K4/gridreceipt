@@ -4,6 +4,7 @@ import { ArrowRight, Check, CircleHelp, Clock3, MapPin, X, Zap } from "lucide-re
 import type { ElectricityEvent } from "../lib/data";
 import { OutageNotRestorableError, restoreOutage } from "../lib/data";
 import { describeOutageError, formatDuration, toDateTimeLocalValue, validateRestoration } from "../lib/outageReport";
+import { useDialogFocus } from "../hooks/useDialogFocus";
 import { shouldResetReportForm } from "../lib/reportForm";
 import { supabase } from "../lib/supabase";
 
@@ -17,6 +18,7 @@ export function RestoreOutageDialog({ open, onClose, event, areaName, userId, on
   // Captured at submit time so the confirmation does not change when the dashboard refreshes.
   const [saved, setSaved] = useState<{ restoredAtLabel: string; duration: string } | null>(null);
   const wasOpen = useRef(false);
+  const dialogRef = useRef<HTMLElement>(null);
 
   // Reset only when the dialog opens, never when the dashboard data refreshes behind it.
   useEffect(() => {
@@ -31,6 +33,8 @@ export function RestoreOutageDialog({ open, onClose, event, areaName, userId, on
   const close = () => {
     if (!busy) onClose();
   };
+
+  useDialogFocus(open && Boolean(event), dialogRef, close);
 
   const submit = async (submitEvent: FormEvent<HTMLFormElement>) => {
     submitEvent.preventDefault();
@@ -54,7 +58,7 @@ export function RestoreOutageDialog({ open, onClose, event, areaName, userId, on
   };
 
   return <AnimatePresence>{open && event && <motion.div className="dialog-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={(mouseEvent) => { if (mouseEvent.target === mouseEvent.currentTarget) close(); }}>
-    <motion.section className="report-dialog real-report-dialog" role="dialog" aria-modal="true" aria-labelledby="restore-outage-title" initial={{ opacity: 0, y: 18, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12, scale: .98 }} transition={{ duration: .2 }}>
+    <motion.section ref={dialogRef} className="report-dialog real-report-dialog" role="dialog" aria-modal="true" aria-labelledby="restore-outage-title" initial={{ opacity: 0, y: 18, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12, scale: .98 }} transition={{ duration: .2 }}>
       <div className="report-dialog__top"><span className="report-dialog__icon"><Zap size={19} fill="currentColor" /></span><button className="icon-button" onClick={close} aria-label="Close restoration form"><X size={19} /></button></div>
       {!saved ? <>
         <div className="eyebrow"><span className="eyebrow-line" /> UPDATE YOUR REPORT</div><h2 id="restore-outage-title">Mark power as restored</h2>

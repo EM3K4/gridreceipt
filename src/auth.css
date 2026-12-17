@@ -157,3 +157,16 @@
 @media (prefers-reduced-motion: reduce) {
   .query-spinner { animation-duration: 2.5s; }
 }
+
+/* Readability and touch usability for the signed-in records and report dialogs. */
+.real-record-copy span, .real-record-copy p, .record-status, .currency-totals span, .insufficient-label, .section-subtitle, .real-empty span, .read-only-type small, .small-muted, .map-data-note-text, .auth-secure-note { font-size: 11px; }
+.field-label, .report-dialog .field-label { font-size: 11px; }
+.field-label > span { font-size: 10px; }
+.field-wrap input, .report-dialog textarea, .real-report-dialog .field-wrap select { font-size: 12px; }
+.record-action { min-height: 32px; font-size: 11px; }
+.dialog-backdrop { overscroll-behavior: contain; }
+@media (max-width: 680px) {
+  /* iOS Safari zooms the page when a focused field is under 16px. */
+  .auth-form input, .onboarding-form input, .profile-edit-form input, .field-wrap input, .report-dialog textarea, .real-report-dialog .field-wrap select { font-size: 16px; }
+  .record-action { min-height: 40px; }
+}

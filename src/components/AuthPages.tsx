@@ -1,18 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { ArrowRight, Building2, Check, Home, KeyRound, ShieldCheck, Zap } from "lucide-react";
+import { messageForAuthError } from "../lib/authMessages";
 import { useAuth } from "./AuthProvider";
 
-function messageForAuthError(error: unknown) {
-  if (!(error instanceof Error)) return "We couldn't complete that request. Please try again.";
-  const message = error.message.toLowerCase();
-  if (message.includes("invalid login credentials")) return "That email and password combination was not recognized.";
-  if (message.includes("already registered")) return "An account already exists for this email. Try signing in instead.";
-  if (message.includes("password")) return "Please use a longer password and try again.";
-  return error.message;
-}
-
 export function AuthLanding({ onDemo }: { onDemo: () => void }) {
-  const { configured, sessionEnded, clearSessionEnded, signIn, signUp } = useAuth();
+  const { configured, configProblem, sessionEnded, clearSessionEnded, signIn, signUp } = useAuth();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -71,7 +63,7 @@ export function AuthLanding({ onDemo }: { onDemo: () => void }) {
           <p className="auth-card-intro">{mode === "signin" ? "Sign in to see your reports and personal energy records." : "Start with a secure account. You can set up your profile next."}</p>
 
           {sessionEnded && <div className="auth-message auth-message--info" role="status">Your session ended. Sign in again to continue.<button type="button" onClick={clearSessionEnded} aria-label="Dismiss">×</button></div>}
-          {!configured && <div className="auth-message auth-message--error" role="alert">Authentication is not configured yet. Add <code>VITE_SUPABASE_URL</code> and a public publishable key to <code>.env.local</code>, then restart Vite.</div>}
+          {!configured && <div className="auth-message auth-message--error" role="alert">Authentication is not configured. {configProblem}</div>}
           {error && <div className="auth-message auth-message--error" role="alert">{error}</div>}
           {confirmationEmail && <div className="auth-message auth-message--success" role="status">Check <strong>{confirmationEmail}</strong> for the confirmation email. After confirming, return here and sign in to finish your profile.</div>}
 

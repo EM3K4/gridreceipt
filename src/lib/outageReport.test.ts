@@ -3,6 +3,7 @@ import test from "node:test";
 import { OutageNotRestorableError, areaLabel, createOutageReport, fetchDashboardData, outageInsertPayload, outageRestorationPayload, reportableAreas, restoreOutage } from "./data.ts";
 import type { Area, ElectricityEvent } from "./data.ts";
 import { describeOutageError, formatDuration, isOutageOngoing, parseDateTimeLocal, toDateTimeLocalValue, validateOutageReport, validateRestoration } from "./outageReport.ts";
+import { RequestTimeoutError } from "./fetchTimeout.ts";
 import { resolveReportAreaId } from "./reportForm.ts";
 
 // Representative fixture: the Lagos parent plus its 20 LGAs. These are labels for testing, not the deployed rows.
@@ -239,4 +240,9 @@ test("a report against the parent is rejected while any LGA is accepted", () => 
 
 test("the single-area shortcut does not select the parent", () => {
   assert.equal(resolveReportAreaId("", reportableAreas(areaFixture())), "");
+});
+
+test("a timed-out request warns that the save may have happened", () => {
+  assert.match(describeOutageError(new RequestTimeoutError(), "report"), /Check your Activity page before trying again/);
+  assert.match(describeOutageError(new RequestTimeoutError(), "restore"), /Refresh your records/);
 });

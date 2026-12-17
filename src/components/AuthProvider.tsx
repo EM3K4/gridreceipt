@@ -1,12 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
-import { isSupabaseConfigured, supabase } from "../lib/supabase";
+import { isSupabaseConfigured, supabase, supabaseConfigProblem } from "../lib/supabase";
 import { createOwnProfile, getOwnProfile, updateOwnDisplayName, type Profile } from "../lib/profiles";
 import { initialAuthSessionState, reduceAuthSession, type AuthSessionEvent } from "../lib/authState";
 import { initialProfileState, reduceProfileState, shouldRevalidateProfile } from "../lib/profileState";
 
 interface AuthContextValue {
   configured: boolean;
+  configProblem: string | null;
   loading: boolean;
   session: Session | null;
   user: User | null;
@@ -120,14 +121,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signUp = useCallback(async (email: string, password: string) => {
-    if (!supabase) throw new Error("Supabase is not configured. Add the project URL and public key to .env.local.");
+    if (!supabase) throw new Error(supabaseConfigProblem ?? "Supabase is not configured.");
     const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: window.location.origin } });
     if (error) throw error;
     return !data.session;
   }, []);
 
   const signIn = useCallback(async (email: string, password: string) => {
-    if (!supabase) throw new Error("Supabase is not configured. Add the project URL and public key to .env.local.");
+    if (!supabase) throw new Error(supabaseConfigProblem ?? "Supabase is not configured.");
     const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     if (error) throw error;
     dispatchAuth({ event: "SIGNED_IN", session: data.session });
@@ -158,6 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AuthContextValue>(() => ({
     configured: isSupabaseConfigured,
+    configProblem: supabaseConfigProblem,
     loading,
     session,
     user,

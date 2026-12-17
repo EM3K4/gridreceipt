@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { motion } from "framer-motion";
 import type { PageKey } from "../App";
+import { initialsFor } from "../lib/initials";
 
 const navigation: { key: PageKey; label: string; icon: typeof LayoutDashboard }[] = [
   { key: "home", label: "Overview", icon: LayoutDashboard },
@@ -29,6 +30,9 @@ interface AppShellProps {
 }
 
 export function AppShell({ children, activePage, onNavigate, onReport, dark, onToggleTheme, demoMode = true, profileName, profileSubtitle, areaName, onSignOut, signOutLabel }: AppShellProps) {
+  // The signed-in pages show the person's own records and an area directory, not community data.
+  const labelFor = (key: PageKey, label: string) => (demoMode ? label : key === "map" ? "Area directory" : key === "activity" ? "My activity" : label);
+  const initials = demoMode ? "GR" : initialsFor(profileName);
   return (
     <div className="app-frame">
       <aside className="sidebar">
@@ -40,8 +44,8 @@ export function AppShell({ children, activePage, onNavigate, onReport, dark, onT
         <div className="workspace-label">WORKSPACE</div>
         <nav className="side-nav" aria-label="Primary navigation">
           {navigation.map(({ key, label, icon: Icon }) => (
-            <button key={key} className={`nav-item${activePage === key ? " nav-item--active" : ""}`} onClick={() => onNavigate(key)}>
-              <Icon size={18} strokeWidth={1.9} /><span>{label}</span>
+            <button key={key} className={`nav-item${activePage === key ? " nav-item--active" : ""}`} onClick={() => onNavigate(key)} aria-current={activePage === key ? "page" : undefined}>
+              <Icon size={18} strokeWidth={1.9} /><span>{labelFor(key, label)}</span>
               {activePage === key && <motion.i layoutId="nav-indicator" className="nav-indicator" />}
             </button>
           ))}
@@ -53,7 +57,7 @@ export function AppShell({ children, activePage, onNavigate, onReport, dark, onT
           <div><strong>Data with context</strong><p>Snapshots are not a live supply reading.</p></div>
         </div>
         <div className="sidebar-footer">
-          <span className="avatar avatar--nav">GR</span>
+          <span className="avatar avatar--nav" aria-hidden="true">{initials}</span>
           <div className="sidebar-footer__text"><strong>{profileName ?? "Guest workspace"}</strong><span>{profileSubtitle ?? "Demonstration mode"}</span></div>
           {onSignOut ? <button className="sidebar-signout" onClick={onSignOut} aria-label={signOutLabel ?? "Sign out"} title={signOutLabel ?? "Sign out"}><LogOut size={15} /></button> : <span className="online-dot" aria-label="Demo mode" />}
         </div>
@@ -72,13 +76,13 @@ export function AppShell({ children, activePage, onNavigate, onReport, dark, onT
             {demoMode && <span className="demo-mini">DEMO</span>}
           </div>
           <div className="topbar-actions">
-            <button className="icon-button topbar-help" aria-label="Help and guidance"><CircleHelp size={18} /></button>
-            <button className="icon-button topbar-bell" aria-label="Notifications"><Bell size={18} /><span /></button>
+            {demoMode && <button className="icon-button topbar-help" aria-label="Help and guidance"><CircleHelp size={18} /></button>}
+            {demoMode && <button className="icon-button topbar-bell" aria-label="Notifications"><Bell size={18} /><span /></button>}
             <button className="theme-toggle" onClick={onToggleTheme} aria-label={`Switch to ${dark ? "light" : "dark"} theme`}>
               {dark ? <Sun size={16} /> : <Moon size={16} />}<span>{dark ? "Light" : "Dark"}</span>
             </button>
             <button className="topbar-profile" onClick={() => onNavigate("profile")} aria-label="Open profile and privacy">
-              <span className="avatar">GR</span><ArrowUpRight size={14} />
+              <span className="avatar" aria-hidden="true">{initials}</span><ArrowUpRight size={14} />
             </button>
           </div>
         </header>
@@ -90,11 +94,11 @@ export function AppShell({ children, activePage, onNavigate, onReport, dark, onT
 
       <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
         {navigation.filter((item) => item.key !== "profile").map(({ key, icon: Icon }) => (
-          <button key={key} className={`mobile-nav-item${activePage === key ? " mobile-nav-item--active" : ""}`} onClick={() => onNavigate(key)}>
-            <Icon size={19} strokeWidth={1.8} /><span>{key === "home" ? "Home" : key === "map" ? "Map" : "Activity"}</span>
+          <button key={key} className={`mobile-nav-item${activePage === key ? " mobile-nav-item--active" : ""}`} onClick={() => onNavigate(key)} aria-current={activePage === key ? "page" : undefined}>
+            <Icon size={19} strokeWidth={1.8} /><span>{key === "home" ? "Home" : key === "map" ? (demoMode ? "Map" : "Areas") : "Activity"}</span>
           </button>
         ))}
-        <button className={`mobile-nav-item${activePage === "profile" ? " mobile-nav-item--active" : ""}`} onClick={() => onNavigate("profile")}>
+        <button className={`mobile-nav-item${activePage === "profile" ? " mobile-nav-item--active" : ""}`} onClick={() => onNavigate("profile")} aria-current={activePage === "profile" ? "page" : undefined}>
           <UserRound size={19} strokeWidth={1.8} /><span>Profile</span>
         </button>
       </nav>
