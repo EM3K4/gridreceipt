@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Check, CircleHelp, Clock3, MapPin, X, Zap } from "lucide-react";
 import type { Area } from "../lib/data";
-import { areaLabel, createOutageReport } from "../lib/data";
+import { areaLabel, createOutageReport, reportableAreas } from "../lib/data";
 import { DESCRIPTION_MAX_LENGTH, describeOutageError, toDateTimeLocalValue, validateOutageReport } from "../lib/outageReport";
 import { resolveReportAreaId, shouldResetReportForm } from "../lib/reportForm";
 import { supabase } from "../lib/supabase";
@@ -11,7 +11,7 @@ const localDateTimeValue = () => toDateTimeLocalValue(new Date());
 
 export type AreasStatus = "loading" | "error" | "ready";
 
-export function RealReportDialog({ open, onClose, areas, areasStatus, onRetryAreas, userId, onCreated }: { open: boolean; onClose: () => void; areas: Area[]; areasStatus: AreasStatus; onRetryAreas: () => void; userId: string; onCreated: () => void }) {
+export function RealReportDialog({ open, onClose, areas: allAreas, areasStatus, onRetryAreas, userId, onCreated }: { open: boolean; onClose: () => void; areas: Area[]; areasStatus: AreasStatus; onRetryAreas: () => void; userId: string; onCreated: () => void }) {
   const [selectedAreaId, setSelectedAreaId] = useState("");
   const [startedAt, setStartedAt] = useState(localDateTimeValue);
   const [description, setDescription] = useState("");
@@ -20,6 +20,8 @@ export function RealReportDialog({ open, onClose, areas, areasStatus, onRetryAre
   // What the confirmation shows, captured at submit time so it does not depend on later changes to `areas`.
   const [saved, setSaved] = useState<{ areaLabel: string; startedAtLabel: string } | null>(null);
   const wasOpen = useRef(false);
+  // The broad parent area (for example the state) is not a reportable locality.
+  const areas = useMemo(() => reportableAreas(allAreas), [allAreas]);
   const areaId = resolveReportAreaId(selectedAreaId, areas);
 
   // Reset only when the dialog opens. A dashboard refresh after a successful save hands this

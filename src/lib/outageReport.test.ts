@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { OutageNotRestorableError, areaLabel, createOutageReport, fetchDashboardData, outageInsertPayload, outageRestorationPayload, restoreOutage } from "./data.ts";
+import { OutageNotRestorableError, areaLabel, createOutageReport, fetchDashboardData, outageInsertPayload, outageRestorationPayload, reportableAreas, restoreOutage } from "./data.ts";
 import type { Area, ElectricityEvent } from "./data.ts";
 import { describeOutageError, formatDuration, isOutageOngoing, parseDateTimeLocal, toDateTimeLocalValue, validateOutageReport, validateRestoration } from "./outageReport.ts";
 import { resolveReportAreaId } from "./reportForm.ts";
 
-// Representative fixture: Lagos State plus its 20 LGAs. These are labels for testing, not the deployed rows.
+// Representative fixture: the Lagos parent plus its 20 LGAs. These are labels for testing, not the deployed rows.
 const LGAS = ["Agege", "Ajeromi-Ifelodun", "Alimosho", "Amuwo-Odofin", "Apapa", "Badagry", "Epe", "Eti-Osa", "Ibeju-Lekki", "Ifako-Ijaiye", "Ikeja", "Ikorodu", "Kosofe", "Lagos Island", "Lagos Mainland", "Mushin", "Ojo", "Oshodi-Isolo", "Shomolu", "Surulere"];
-const areaFixture = (): Area[] => ["Lagos State", ...LGAS].map((locality, index) => ({
+// Index 0 is the Lagos parent; the 20 LGAs reference it through parent_area_id.
+const areaFixture = (): Area[] => ["Lagos", ...LGAS].map((locality, index) => ({
   id: `area-${index}`, country_code: "NG", country_name: "Nigeria", administrative_region: "Lagos", locality,
-  neighborhood_name: null, centroid_latitude: null, centroid_longitude: null, parent_area_id: null,
+  neighborhood_name: null, centroid_latitude: null, centroid_longitude: null, parent_area_id: index === 0 ? null : "area-0",
 }));
 
 const NOW = new Date("2026-12-16T12:00:00.000Z");
@@ -203,4 +204,39 @@ test("datetime-local values round-trip in local time", () => {
   assert.equal(toDateTimeLocalValue(date), "2026-12-16T09:05");
   assert.equal(parseDateTimeLocal("2026-12-16T09:05")!.getTime(), date.getTime());
   assert.equal(parseDateTimeLocal("not a date"), null);
+});
+
+// --- reportable areas (parent excluded) ---
+
+test("the Lagos parent is excluded from the report picker and all 20 LGAs remain", () => {
+  const areas = areaFixture();
+  const reportable = reportableAreas(areas);
+  assert.equal(areas.length, 21);
+  assert.equal(reportable.length, 20);
+  assert.equal(reportable.some((area) => area.id === "area-0"), false);
+  assert.deepEqual(reportable.map((area) => area.locality).sort(), [...LGAS].sort());
+});
+
+test("the full area directory still holds the parent and its children", () => {
+  const areas = areaFixture();
+  reportableAreas(areas);
+  assert.equal(areas.length, 21);
+  assert.equal(areas.filter((area) => area.parent_area_id === "area-0").length, 20);
+  assert.equal(areas.find((area) => area.id === "area-0")!.parent_area_id, null);
+});
+
+test("areas without children stay reportable, even with no hierarchy", () => {
+  const flat = areaFixture().map((area) => ({ ...area, parent_area_id: null }));
+  assert.equal(reportableAreas(flat).length, 21);
+  assert.deepEqual(reportableAreas([]), []);
+});
+
+test("a report against the parent is rejected while any LGA is accepted", () => {
+  const reportable = reportableAreas(areaFixture());
+  assert.equal(validateOutageReport({ areaId: "area-0", startedAt: local(ago(5)), description: "" }, reportable, NOW).ok, false);
+  for (const area of reportable) assert.equal(validateOutageReport({ areaId: area.id, startedAt: local(ago(5)), description: "" }, reportable, NOW).ok, true);
+});
+
+test("the single-area shortcut does not select the parent", () => {
+  assert.equal(resolveReportAreaId("", reportableAreas(areaFixture())), "");
 });

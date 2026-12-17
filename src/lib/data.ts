@@ -140,6 +140,16 @@ export async function restoreOutage(client: SupabaseClient, userId: string, even
   return data as ElectricityEvent;
 }
 
+/**
+ * Areas a person can report an outage against: those that are not the parent of another area.
+ * A broad parent (for example the state) stays in the area directory but is not a reportable
+ * locality. Uses the existing `parent_area_id` hierarchy; an area with no children stays reportable.
+ */
+export function reportableAreas<T extends { id: string; parent_area_id: string | null }>(areas: readonly T[]): T[] {
+  const parentIds = new Set(areas.map((area) => area.parent_area_id).filter((id): id is string => Boolean(id)));
+  return areas.filter((area) => !parentIds.has(area.id));
+}
+
 export function areaLabel(area: Area) {
   return [area.neighborhood_name, area.locality, area.administrative_region, area.country_name]
     .filter(Boolean)
