@@ -6,7 +6,9 @@ This note describes what the app does, what must be configured in the Supabase a
 
 | Area | Behaviour |
 | --- | --- |
-| Email code | `signInWithOtp` with `shouldCreateUser: true` and no redirect URL, then `verifyOtp` with `type: "email"`. One flow both signs in and registers. |
+| Email code: **Sign in** | `signInWithOtp` with `shouldCreateUser: false` and no redirect URL, then `verifyOtp` with `type: "email"`. An address with no account is refused (nothing is created) and the UI offers "Create an account with this email". |
+| Email code: **Create account** | `signInWithOtp` with `shouldCreateUser: true` and no redirect URL, then `verifyOtp` with `type: "email"`. If the address already has an account, its owner is signed into that same account; no duplicate is created. |
+| Challenge purpose | `signin`, `register` (or `signup` for a password sign-up awaiting confirmation) is stored with the challenge in `sessionStorage`, so resend, verification and a page reload all use the original path. A sign-in resend can never create an account. |
 | Code rules | 6 digits, 600 s expiry, 60 s resend cooldown, 5 wrong entries before a new code is required. The server's own wait (from its error text) overrides the local cooldown. |
 | Expiry display | A countdown computed from timestamps. It is advisory: the server decides whether a code is valid. |
 | Persistence | `{email, purpose, requestedAt, resendAvailableAt, wrongAttempts}` in `sessionStorage` so a reload keeps the code screen. The code itself is never stored. Cleared on success, "use a different email" and sign-out. |
@@ -19,7 +21,7 @@ This note describes what the app does, what must be configured in the Supabase a
 
 ## Existing users
 
-Every private table is keyed on the auth user id. An email code for an address that already has an account signs into that same user, so its profile, outages and sessions are untouched. This should be confirmed in a staging project or with the existing account before relying on it (see the test matrix).
+Every private table is keyed on the auth user id. An email code for an address that already has an account signs into that same user (on either path), so its profile, outages and sessions are untouched. This should be confirmed in a staging project or with the existing account before relying on it (see the test matrix).
 
 ## Dashboard checklist (not done by this change)
 
@@ -62,3 +64,8 @@ Run against a Supabase project with SMTP and templates configured. Tick each onl
 ## Automated coverage
 
 `npm test` covers the pure rules (code length, expiry, cooldown, attempt limit, stored-challenge parsing, clock skew), the exact Supabase call shapes with a stub client, callback error parsing, the Google flag and redirect-origin rules, in-app browser detection, display-name suggestion and error-message mapping. The sign-in screens were also exercised in a real browser against a stubbed Supabase API during development; that script is not part of the repository, and no real project or email delivery was involved.
+
+## Sign in and Create account are separate paths
+
+- Because sign-in passes `shouldCreateUser: false`, Supabase answers an unknown address with an error, so the app can tell a visitor that address has no account. This is a deliberate trade-off: it reveals whether an address is registered, in exchange for never creating an account from the sign-in screen. The password form already behaves similarly through its own error handling.
+- Test matrix additions: (1) sign in with the existing user's email and confirm the same user id and no onboarding; (2) sign in with an unregistered address and confirm no new row appears in Auth users; (3) Create account with a new address, verify, and confirm exactly one user and one profile after onboarding; (4) Create account with the existing user's email and confirm the same id and no duplicate; (5) request a code, reload the page, resend and verify, and confirm the same path is used throughout; (6) confirm a newly created user's first code verifies with `type: "email"`, which is assumed from the Supabase docs and not yet verified live.

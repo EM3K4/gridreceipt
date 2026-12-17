@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   OTP_EXPIRY_SECONDS, OTP_LENGTH, OTP_MAX_WRONG_ATTEMPTS, OTP_RESEND_COOLDOWN_SECONDS, OTP_STORAGE_KEY,
   applyServerCooldown, attemptsExhausted, canResend, clearStoredChallenge, formatCountdown, isCompleteOtp, isExpired,
-  isInvalidOtpError, isValidEmail, loadStoredChallenge, normalizeEmail, parseRetryAfterSeconds, parseStoredChallenge,
+  isAccountNotFoundError, isInvalidOtpError, isValidEmail, loadStoredChallenge, normalizeEmail, parseRetryAfterSeconds, parseStoredChallenge,
   recordWrongAttempt, sanitizeOtpInput, saveChallenge, secondsUntilExpiry, secondsUntilResend, serializeChallenge,
   sessionStorageOrNull, startChallenge, submitBlockReason,
 } from "./emailOtp.ts";
@@ -199,4 +199,34 @@ test("wrong or expired codes are told apart from network and rate-limit failures
   assert.equal(isInvalidOtpError(new Error("email rate limit exceeded")), false);
   assert.equal(isInvalidOtpError(new TypeError("Failed to fetch")), false);
   assert.equal(isInvalidOtpError("Token has expired or is invalid"), false);
+});
+
+test("every purpose survives a save, reload and resend-cooldown update", () => {
+  for (const purpose of ["signin", "register", "signup"] as const) {
+    const challenge = startChallenge("a@example.com", purpose, T0);
+    assert.equal(parseStoredChallenge(serializeChallenge(challenge), T0 + 1000)?.purpose, purpose);
+    const bumped = recordWrongAttempt(applyServerCooldown(challenge, T0 + 1000, 30));
+    assert.equal(bumped.purpose, purpose);
+    assert.equal(parseStoredChallenge(serializeChallenge(bumped), T0 + 2000)?.purpose, purpose);
+  }
+});
+
+test("a stored challenge with an unknown purpose is dropped instead of defaulting to sign-in or register", () => {
+  const base = JSON.parse(serializeChallenge(startChallenge("a@example.com", "register", T0)));
+  for (const purpose of ["", "Register", "create", "recovery", null, 1]) {
+    assert.equal(parseStoredChallenge(JSON.stringify({ ...base, purpose }), T0 + 1000), null);
+  }
+  assert.equal(parseStoredChallenge(JSON.stringify(base), T0 + 1000)?.purpose, "register");
+});
+
+test("isAccountNotFoundError recognises a refused sign-in for an unknown address", () => {
+  assert.equal(isAccountNotFoundError(Object.assign(new Error("x"), { code: "signup_disabled" })), true);
+  assert.equal(isAccountNotFoundError(Object.assign(new Error("x"), { code: "user_not_found" })), true);
+  assert.equal(isAccountNotFoundError(new Error("Signups not allowed for otp")), true);
+  assert.equal(isAccountNotFoundError(new Error("User not found")), true);
+  assert.equal(isAccountNotFoundError(new Error("Network request failed")), false);
+  assert.equal(isAccountNotFoundError(Object.assign(new Error("Token has expired or is invalid"), { code: "otp_expired" })), false);
+  assert.equal(isAccountNotFoundError(Object.assign(new Error("Email rate limit exceeded"), { code: "over_email_send_rate_limit" })), false);
+  assert.equal(isAccountNotFoundError(Object.assign(new Error("x"), { code: "otp_disabled" })), false);
+  assert.equal(isAccountNotFoundError(null), false);
 });

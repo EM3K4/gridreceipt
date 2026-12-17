@@ -24,10 +24,14 @@ export const OTP_STORAGE_KEY = "gridreceipt-otp-challenge";
 const MAX_COOLDOWN_SECONDS = 3600;
 
 /**
- * "signin" is a code requested through signInWithOtp (it also creates the account for a new email).
+ * "signin" is a code for an existing account. It is requested with shouldCreateUser: false, so an
+ * unknown address is rejected instead of silently becoming a new account.
+ * "register" is a code that creates the account when it is verified (shouldCreateUser: true).
  * "signup" is a confirmation code for an account created with a password.
  */
-export type OtpPurpose = "signin" | "signup";
+export type OtpPurpose = "signin" | "register" | "signup";
+
+export const OTP_PURPOSES: readonly OtpPurpose[] = ["signin", "register", "signup"];
 
 export interface OtpChallenge {
   email: string;
@@ -136,13 +140,13 @@ export function parseStoredChallenge(raw: string | null | undefined, now: number
   if (typeof value !== "object" || value === null) return null;
   const { email, purpose, requestedAt, resendAvailableAt, wrongAttempts } = value as Record<string, unknown>;
   if (typeof email !== "string" || !isValidEmail(email)) return null;
-  if (purpose !== "signin" && purpose !== "signup") return null;
+  if (typeof purpose !== "string" || !(OTP_PURPOSES as readonly string[]).includes(purpose)) return null;
   if (!isFiniteNumber(requestedAt) || !isFiniteNumber(resendAvailableAt) || !isFiniteNumber(wrongAttempts)) return null;
   if (requestedAt <= 0 || !Number.isInteger(wrongAttempts) || wrongAttempts < 0) return null;
   const clampedRequestedAt = Math.min(requestedAt, now);
   const challenge: OtpChallenge = {
     email: normalizeEmail(email),
-    purpose,
+    purpose: purpose as OtpPurpose,
     requestedAt: clampedRequestedAt,
     resendAvailableAt: Math.min(Math.max(resendAvailableAt, clampedRequestedAt), now + MAX_COOLDOWN_SECONDS * 1000),
     wrongAttempts,
@@ -189,6 +193,19 @@ export function parseRetryAfterSeconds(error: unknown): number | null {
   if (!match) return null;
   const seconds = Number(match[1]);
   return seconds >= 1 && seconds <= MAX_COOLDOWN_SECONDS ? seconds : null;
+}
+
+/**
+ * True when a sign-in code was refused because no account exists for the address. With
+ * shouldCreateUser: false Supabase answers an unknown email with a "signups not allowed" error.
+ * Only meaningful for a "signin" request: for "register" the same error means sign-ups are off.
+ */
+export function isAccountNotFoundError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const code = (error as { code?: unknown }).code;
+  if (code === "signup_disabled" || code === "user_not_found") return true;
+  const message = error.message.toLowerCase();
+  return message.includes("signups not allowed") || message.includes("signup is disabled") || message.includes("user not found");
 }
 
 /** True when the server rejected the code itself (wrong, expired or already replaced), not a network or rate-limit failure. */

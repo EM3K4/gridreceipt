@@ -4,7 +4,7 @@ import { initialCallbackError, isSupabaseConfigured, supabase, supabaseConfigPro
 import { createOwnProfile, getOwnProfile, updateOwnDisplayName, type Profile } from "../lib/profiles";
 import { initialAuthSessionState, reduceAuthSession, type AuthSessionEvent } from "../lib/authState";
 import { initialProfileState, reduceProfileState, shouldRevalidateProfile } from "../lib/profileState";
-import { requestSignInCode, resendCode, startGoogleSignIn, verifyCode, type ActionResult } from "../lib/authActions";
+import { requestRegistrationCode, requestSignInCode, resendCode, startGoogleSignIn, verifyCode, type ActionResult } from "../lib/authActions";
 import { isGoogleAuthEnabled } from "../lib/authConfig";
 import { clearStoredChallenge, sessionStorageOrNull, type OtpPurpose } from "../lib/emailOtp";
 import { messageForCallbackError } from "../lib/oauthCallback";
@@ -31,7 +31,10 @@ interface AuthContextValue {
   clearAuthNotice: () => void;
   signUp: (email: string, password: string) => Promise<boolean>;
   signIn: (email: string, password: string) => Promise<void>;
-  requestEmailCode: (email: string) => Promise<ActionResult<{ email: string }>>;
+  /** Code for an existing account. Never creates one. */
+  requestSignInEmailCode: (email: string) => Promise<ActionResult<{ email: string }>>;
+  /** Code that creates the account when it is verified. */
+  requestRegistrationEmailCode: (email: string) => Promise<ActionResult<{ email: string }>>;
   resendEmailCode: (email: string, purpose: OtpPurpose) => Promise<ActionResult<{ email: string }>>;
   verifyEmailCode: (email: string, code: string, purpose: OtpPurpose) => Promise<ActionResult<unknown>>;
   signInWithGoogle: () => Promise<ActionResult<undefined>>;
@@ -156,7 +159,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     dispatchAuth({ event: "SIGNED_IN", session: data.session });
   }, []);
 
-  const requestEmailCode = useCallback((email: string) => supabase ? requestSignInCode(supabase.auth, email) : Promise.resolve(unconfigured()), []);
+  const requestSignInEmailCode = useCallback((email: string) => supabase ? requestSignInCode(supabase.auth, email) : Promise.resolve(unconfigured()), []);
+
+  const requestRegistrationEmailCode = useCallback((email: string) => supabase ? requestRegistrationCode(supabase.auth, email) : Promise.resolve(unconfigured()), []);
 
   const resendEmailCode = useCallback((email: string, purpose: OtpPurpose) => supabase ? resendCode(supabase.auth, email, purpose) : Promise.resolve(unconfigured()), []);
 
@@ -210,7 +215,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearAuthNotice: () => setAuthNotice(null),
     signUp,
     signIn,
-    requestEmailCode,
+    requestSignInEmailCode,
+    requestRegistrationEmailCode,
     resendEmailCode,
     verifyEmailCode,
     signInWithGoogle,
@@ -219,7 +225,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     saveDisplayName,
     reloadProfile,
     clearSessionEnded: () => dispatchAuth({ event: "CLEAR_SESSION_NOTICE", session }),
-  }), [loading, session, user, profile, profileUserId, profileLoading, profileError, authState.sessionEnded, authNotice, signUp, signIn, requestEmailCode, resendEmailCode, verifyEmailCode, signInWithGoogle, signOut, createProfile, saveDisplayName, reloadProfile]);
+  }), [loading, session, user, profile, profileUserId, profileLoading, profileError, authState.sessionEnded, authNotice, signUp, signIn, requestSignInEmailCode, requestRegistrationEmailCode, resendEmailCode, verifyEmailCode, signInWithGoogle, signOut, createProfile, saveDisplayName, reloadProfile]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

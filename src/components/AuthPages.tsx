@@ -5,10 +5,12 @@ import { messageForAuthError } from "../lib/authMessages";
 import { suggestedDisplayName } from "../lib/displayName";
 import {
   OTP_RESEND_COOLDOWN_SECONDS, applyServerCooldown, attemptsExhausted, canResend, clearStoredChallenge, formatCountdown, isExpired,
-  isInvalidOtpError, isValidEmail, loadStoredChallenge, parseRetryAfterSeconds, recordWrongAttempt, sanitizeOtpInput, saveChallenge,
+  isAccountNotFoundError, isInvalidOtpError, isValidEmail, loadStoredChallenge, parseRetryAfterSeconds, recordWrongAttempt, sanitizeOtpInput, saveChallenge,
   secondsUntilExpiry, secondsUntilResend, sessionStorageOrNull, startChallenge, submitBlockReason, type OtpChallenge,
 } from "../lib/emailOtp";
 import { useAuth } from "./AuthProvider";
+
+const ACCOUNT_NOT_FOUND_MESSAGE = "We couldn't find a GridReceipt account for that email. Check the address, or choose Create account to register it.";
 
 /**
  * Re-renders every second while `active` and returns the real current time on each render, so
@@ -93,6 +95,8 @@ function CodeEntryForm({ challenge, onChallenge, onCancel }: { challenge: OtpCha
         if (wait) {
           onChallenge(applyServerCooldown(challenge, Date.now(), wait));
           setError(`Please wait ${wait} seconds before requesting another code.`);
+        } else if (challenge.purpose === "signin" && isAccountNotFoundError(result.error)) {
+          setError(ACCOUNT_NOT_FOUND_MESSAGE);
         } else {
           setError(messageForAuthError(result.error));
         }
@@ -104,9 +108,9 @@ function CodeEntryForm({ challenge, onChallenge, onCancel }: { challenge: OtpCha
 
   return (
     <>
-      <div className="auth-card-kicker">CHECK YOUR EMAIL</div>
-      <h2>Enter your 6-digit code</h2>
-      <p className="auth-card-intro">We sent a code to <strong>{challenge.email}</strong>. It can take a minute to arrive, so check your spam folder too.</p>
+      <div className="auth-card-kicker">{challenge.purpose === "signin" ? "SIGN IN" : "CREATE ACCOUNT"}</div>
+      <h2>{challenge.purpose === "signin" ? "Enter your sign-in code" : challenge.purpose === "register" ? "Verify your email to create your account" : "Confirm your email"}</h2>
+      <p className="auth-card-intro">We sent a 6-digit code to <strong>{challenge.email}</strong>. It can take a minute to arrive, so check your spam folder too.</p>
       {error && <div className="auth-message auth-message--error" role="alert">{error}</div>}
       {info && <div className="auth-message auth-message--success" role="status">{info}</div>}
       <form onSubmit={submit} className="auth-form" noValidate>
@@ -137,19 +141,21 @@ function CodeEntryForm({ challenge, onChallenge, onCancel }: { challenge: OtpCha
         <button type="button" className="auth-link-button" onClick={() => void resend()} disabled={busy || resendIn > 0}>{resendIn > 0 ? `Resend code in ${resendIn}s` : needsNewCode ? "Send a new code" : "Resend code"}</button>
         <button type="button" className="auth-link-button" onClick={onCancel} disabled={busy}>Use a different email</button>
       </div>
-      {challenge.purpose === "signup" && <p className="auth-hint">This confirms the account you just created. If the email has a link instead of a code, open the link on this device, then sign in. Already have an account? Choose a different email and use the email code option.</p>}
+      {challenge.purpose === "register" && <p className="auth-hint">Your account is created when this code is verified. If this email already has a GridReceipt account, you'll be signed in to it instead and nothing is duplicated.</p>}
+      {challenge.purpose === "signup" && <p className="auth-hint">This confirms the account you just created with a password. If the email has a link instead of a code, open the link on this device, then sign in.</p>}
     </>
   );
 }
 
 export function AuthLanding({ onDemo }: { onDemo: () => void }) {
-  const { configured, configProblem, sessionEnded, clearSessionEnded, authNotice, clearAuthNotice, googleEnabled, signIn, signUp, requestEmailCode, signInWithGoogle } = useAuth();
+  const { configured, configProblem, sessionEnded, clearSessionEnded, authNotice, clearAuthNotice, googleEnabled, signIn, signUp, requestSignInEmailCode, requestRegistrationEmailCode, signInWithGoogle } = useAuth();
   const [method, setMethod] = useState<"code" | "password">("code");
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [accountNotFound, setAccountNotFound] = useState(false);
   const [challenge, setChallenge] = useState<OtpChallenge | null>(() => loadStoredChallenge(sessionStorageOrNull(), Date.now()));
   const inAppBrowser = typeof navigator !== "undefined" && isLikelyInAppBrowser(navigator.userAgent);
 
@@ -159,17 +165,22 @@ export function AuthLanding({ onDemo }: { onDemo: () => void }) {
     else clearStoredChallenge(sessionStorageOrNull());
   };
 
-  const chooseMethod = (next: "code" | "password") => { setMethod(next); setError(null); };
+  const clearFeedback = () => { setError(null); setAccountNotFound(false); };
+  const chooseMethod = (next: "code" | "password") => { setMethod(next); clearFeedback(); };
+  const chooseMode = (next: "signin" | "signup") => { setMode(next); clearFeedback(); };
 
+  // Sign in and Create account are separate requests: only registration may create a user.
   const submitCodeRequest = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy) return;
-    setError(null);
+    clearFeedback();
     setBusy(true);
+    const registering = mode === "signup";
+    const purpose = registering ? "register" : "signin";
     try {
-      const result = await requestEmailCode(email);
+      const result = await (registering ? requestRegistrationEmailCode(email) : requestSignInEmailCode(email));
       if (result.ok) {
-        updateChallenge(startChallenge(result.data.email, "signin", Date.now()));
+        updateChallenge(startChallenge(result.data.email, purpose, Date.now()));
       } else if (result.kind === "validation") {
         setError(result.message);
       } else {
@@ -178,7 +189,10 @@ export function AuthLanding({ onDemo }: { onDemo: () => void }) {
           // A code was sent moments ago (for example before a reload). Let the person enter it, and keep the server's wait.
           const now = Date.now();
           const sentAt = now - Math.max(0, OTP_RESEND_COOLDOWN_SECONDS - wait) * 1000;
-          updateChallenge(applyServerCooldown(startChallenge(email, "signin", sentAt), now, wait));
+          updateChallenge(applyServerCooldown(startChallenge(email, purpose, sentAt), now, wait));
+        } else if (!registering && isAccountNotFoundError(result.error)) {
+          setError(ACCOUNT_NOT_FOUND_MESSAGE);
+          setAccountNotFound(true);
         } else {
           setError(messageForAuthError(result.error));
         }
@@ -257,15 +271,22 @@ export function AuthLanding({ onDemo }: { onDemo: () => void }) {
           ) : (
             <>
               <div className="auth-card-kicker">YOUR GRIDRECEIPT ACCOUNT</div>
-              <h2>{passwordMethod ? (mode === "signin" ? "Welcome back" : "Create your account") : "Continue with email"}</h2>
-              <p className="auth-card-intro">{passwordMethod ? (mode === "signin" ? "Sign in to see your reports and personal energy records." : "Start with a secure account. You can set up your profile next.") : "We'll email you a 6-digit code. New here? Your account is created when you enter it."}</p>
+              <h2>{mode === "signin" ? "Welcome back" : "Create your account"}</h2>
+              <p className="auth-card-intro">{passwordMethod
+                ? (mode === "signin" ? "Sign in to see your reports and personal energy records." : "Start with a secure account. You can set up your profile next.")
+                : (mode === "signin" ? "Enter the email you registered with. We'll send a 6-digit code to sign you in." : "We'll email a 6-digit code to verify your address and create your account.")}</p>
 
-              <div className="auth-method-tabs" role="group" aria-label="Sign-in method">
-                <button type="button" className={`auth-method-tab${!passwordMethod ? " auth-method-tab--active" : ""}`} aria-pressed={!passwordMethod} onClick={() => chooseMethod("code")}><Mail size={14} /> Email code</button>
-                <button type="button" className={`auth-method-tab${passwordMethod ? " auth-method-tab--active" : ""}`} aria-pressed={passwordMethod} onClick={() => chooseMethod("password")}><KeyRound size={14} /> Password</button>
+              <div className="auth-method-tabs" role="group" aria-label="Sign in or create an account">
+                <button type="button" className={`auth-method-tab${mode === "signin" ? " auth-method-tab--active" : ""}`} aria-pressed={mode === "signin"} onClick={() => chooseMode("signin")}>Sign in</button>
+                <button type="button" className={`auth-method-tab${mode === "signup" ? " auth-method-tab--active" : ""}`} aria-pressed={mode === "signup"} onClick={() => chooseMode("signup")}>Create account</button>
               </div>
 
-              {error && <div className="auth-message auth-message--error" role="alert">{error}</div>}
+              {error && (
+                <div className="auth-message auth-message--error" role="alert">
+                  {error}
+                  {accountNotFound && <button type="button" className="auth-link-button auth-message-action" onClick={() => chooseMode("signup")}>Create an account with this email</button>}
+                </div>
+              )}
 
               {passwordMethod ? (
                 <>
@@ -277,15 +298,20 @@ export function AuthLanding({ onDemo }: { onDemo: () => void }) {
                     <button className="button-primary auth-submit" type="submit" disabled={!configured || busy}>{busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}<ArrowRight size={16} /></button>
                   </form>
                   <p className="auth-hint">Password sign-in is a temporary option. Email codes are the main way to sign in.</p>
-                  <div className="auth-mode-switch">{mode === "signin" ? "New to GridReceipt?" : "Already have an account?"}<button type="button" onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setError(null); }}>{mode === "signin" ? "Create account" : "Sign in"}</button></div>
                 </>
               ) : (
                 <form onSubmit={submitCodeRequest} className="auth-form" noValidate>
                   <label htmlFor="auth-code-email">Email address</label>
                   <input id="auth-code-email" type="email" autoComplete="email" inputMode="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" disabled={!configured || busy} />
-                  <button className="button-primary auth-submit" type="submit" disabled={!configured || busy}>{busy ? "Please wait…" : "Email me a code"}<ArrowRight size={16} /></button>
+                  <button className="button-primary auth-submit" type="submit" disabled={!configured || busy}>{busy ? "Please wait…" : mode === "signin" ? "Email me a sign-in code" : "Email me a code to create my account"}<ArrowRight size={16} /></button>
                 </form>
               )}
+
+              <div className="auth-method-switch">
+                <button type="button" className="auth-link-button" onClick={() => chooseMethod(passwordMethod ? "code" : "password")}>
+                  {passwordMethod ? <><Mail size={13} /> Use an email code instead</> : <><KeyRound size={13} /> Use a password instead (temporary)</>}
+                </button>
+              </div>
 
               {googleEnabled && (
                 <>

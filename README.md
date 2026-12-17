@@ -21,9 +21,9 @@ GridReceipt is a community-powered electricity reliability intelligence platform
 
 ## Authentication and profile setup
 
-The app supports six-digit email codes (sign-in and registration in one flow), email/password sign-in as a temporary fallback, persistent SDK-managed sessions, automatic token refresh, sign-out, and a protected authenticated workspace. Missing profiles are created after an authenticated session exists because the deployed database has no auth-user profile trigger.
+The app supports six-digit email codes (separate **Sign in** and **Create account** paths), email/password sign-in as a temporary fallback, persistent SDK-managed sessions, automatic token refresh, sign-out, and a protected authenticated workspace. Missing profiles are created after an authenticated session exists because the deployed database has no auth-user profile trigger.
 
-**Email code.** The person enters an email address and receives a 6-digit code. The code expires after 600 seconds, a new one can be requested after 60 seconds, and five wrong entries require a new code. An unknown address becomes a new account when its code is verified; a known address signs into the same account and profile it already had. Rules live in `src/lib/emailOtp.ts`; the Supabase calls are wrapped in `src/lib/authActions.ts`.
+**Email code.** The person enters an email address and receives a 6-digit code. The code expires after 600 seconds, a new one can be requested after 60 seconds, and five wrong entries require a new code. Sign in requests a code with `shouldCreateUser: false`, so an unknown address is refused and never silently creates an account. Create account requests it with `shouldCreateUser: true`; if that address already has an account it signs into the same account and profile, and nothing is duplicated. The purpose is kept with the challenge across resend, verification and reload. Because sign-in refuses unknown addresses, it reveals whether an address is registered. Rules live in `src/lib/emailOtp.ts`; the Supabase calls are wrapped in `src/lib/authActions.ts`.
 
 **Password fallback.** Existing password accounts keep working unchanged. A password sign-up that needs email confirmation opens the same code screen. It is temporary and can be removed once email codes are the only method.
 

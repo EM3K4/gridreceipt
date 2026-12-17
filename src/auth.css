@@ -181,6 +181,9 @@
 .auth-form input.auth-code-input::placeholder { letter-spacing: .3em; }
 .auth-form input.auth-code-input:disabled { opacity: .6; }
 .auth-hint { margin: 6px 0 0; color: #5f6c64; font-size: 11px; line-height: 1.6; }
+.auth-method-switch { display: flex; justify-content: center; margin-top: 12px; }
+.auth-method-switch .auth-link-button { display: inline-flex; align-items: center; gap: 6px; }
+.auth-message-action { display: block; margin-top: 6px; color: inherit; text-decoration: underline; }
 .auth-code-actions { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: space-between; margin-top: 16px; }
 .auth-link-button { min-height: 32px; padding: 0; border: 0; background: none; color: #477329; font-size: 11px; font-weight: 700; cursor: pointer; }
 .auth-link-button:hover:not(:disabled) { text-decoration: underline; }

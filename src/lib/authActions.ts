@@ -31,15 +31,29 @@ async function guarded<T>(run: () => Promise<{ error: Error | null }>, data: T):
   }
 }
 
-/**
- * Sends a six-digit code. With `shouldCreateUser` an unknown address becomes a new account, and an
- * existing address signs into the same account (and profile) it already has. No redirect URL is
- * sent: the person types the code, so no link is needed.
- */
-export function requestSignInCode(api: OtpAuthApi, rawEmail: string, shouldCreateUser = true) {
+function requestCode(api: OtpAuthApi, rawEmail: string, shouldCreateUser: boolean) {
   if (!isValidEmail(rawEmail)) return Promise.resolve(invalid("Enter a valid email address."));
   const email = normalizeEmail(rawEmail);
+  // No redirect URL is sent: the person types the code, so no link is needed.
   return guarded(() => api.signInWithOtp({ email, options: { shouldCreateUser } }), { email });
+}
+
+/**
+ * Sends a sign-in code to an EXISTING account. `shouldCreateUser` is always false, so an address with
+ * no account is refused by the server instead of silently becoming a new account. A known address
+ * signs into the same user (and profile) it already has.
+ */
+export function requestSignInCode(api: OtpAuthApi, rawEmail: string) {
+  return requestCode(api, rawEmail, false);
+}
+
+/**
+ * Sends a registration code. `shouldCreateUser` is always true: the account is created when the code
+ * is verified. If the address already has an account the code signs into that same account; no
+ * second user or profile is created.
+ */
+export function requestRegistrationCode(api: OtpAuthApi, rawEmail: string) {
+  return requestCode(api, rawEmail, true);
 }
 
 /** Sends a new confirmation code for a password account that has not confirmed its email yet. */
@@ -49,9 +63,10 @@ export function resendSignupCode(api: OtpAuthApi, rawEmail: string) {
   return guarded(() => api.resend({ type: "signup", email }), { email });
 }
 
-/** Resends the right kind of code for the challenge that is in progress. */
+/** Resends the same kind of code the challenge in progress was started with, never a different kind. */
 export function resendCode(api: OtpAuthApi, rawEmail: string, purpose: OtpPurpose) {
-  return purpose === "signup" ? resendSignupCode(api, rawEmail) : requestSignInCode(api, rawEmail, true);
+  if (purpose === "signup") return resendSignupCode(api, rawEmail);
+  return purpose === "register" ? requestRegistrationCode(api, rawEmail) : requestSignInCode(api, rawEmail);
 }
 
 export async function verifyCode(api: OtpAuthApi, rawEmail: string, rawCode: string, purpose: OtpPurpose): Promise<ActionResult<{ session: Session; user: User | null }>> {
