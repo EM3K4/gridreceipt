@@ -15,13 +15,23 @@ GridReceipt is a community-powered electricity reliability intelligence platform
 1. Install Node.js 22.12+ and npm.
 2. Run `npm install`.
 3. Copy `.env.example` to `.env.local` and fill in the Supabase project URL and public publishable key. Legacy anon keys are accepted for compatibility. Never put secrets or a service-role key in a `VITE_` variable.
-4. In Supabase Auth URL configuration, allow the local Vite origin and each production origin for email confirmation redirects.
+4. In Supabase Auth URL configuration, allow the local Vite origin and each production origin for email confirmation and OAuth redirects.
 5. Run `npm run dev` and open the local URL printed by Vite.
 6. Run `npm test` for frontend foundation tests and `npm run build` for a production build. Use `npm run preview` to preview `dist/`.
 
 ## Authentication and profile setup
 
-The app supports email/password sign-up and sign-in, persistent SDK-managed sessions, automatic token refresh, sign-out, and a protected authenticated workspace. If email confirmation is enabled in Supabase Auth, confirm the email and sign in before finishing profile setup. Missing profiles are created after an authenticated session exists because the deployed database has no auth-user profile trigger.
+The app supports six-digit email codes (sign-in and registration in one flow), email/password sign-in as a temporary fallback, persistent SDK-managed sessions, automatic token refresh, sign-out, and a protected authenticated workspace. Missing profiles are created after an authenticated session exists because the deployed database has no auth-user profile trigger.
+
+**Email code.** The person enters an email address and receives a 6-digit code. The code expires after 600 seconds, a new one can be requested after 60 seconds, and five wrong entries require a new code. An unknown address becomes a new account when its code is verified; a known address signs into the same account and profile it already had. Rules live in `src/lib/emailOtp.ts`; the Supabase calls are wrapped in `src/lib/authActions.ts`.
+
+**Password fallback.** Existing password accounts keep working unchanged. A password sign-up that needs email confirmation opens the same code screen. It is temporary and can be removed once email codes are the only method.
+
+**Google sign-in (disabled by default).** The code is present but the button stays hidden until `VITE_AUTH_GOOGLE_ENABLED=true` is set at build time. Do not enable it until the Google provider, credentials and redirect URLs are configured in Supabase (see `docs/auth-email-otp-google.md`).
+
+**Email delivery is not verified by the repository.** Codes only arrive if the Supabase project has custom SMTP and a confirmation or magic-link template that includes `{{ .Token }}`. Neither can be checked from code or tests here.
+
+See `docs/auth-email-otp-google.md` for the dashboard checklist, account-linking notes and the manual test matrix.
 
 Onboarding inserts only `id` and `display_name`. PostgreSQL supplies `account_type = 'household'` by default. The client neither sends nor updates `account_type`; the profile screen treats it as read-only. Choosing the business onboarding path expresses intent only. The choice is not stored or submitted as an activation request. A trusted server-side process must assign `business` before business-impact access is enabled.
 
