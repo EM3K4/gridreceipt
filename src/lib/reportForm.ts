@@ -9,10 +9,11 @@ export function shouldResetReportForm(wasOpen: boolean, isOpen: boolean) {
 
 /**
  * The area to use for the form. Keeps the person's selection while it is still in the list
- * (matched by id, so a new array with the same areas changes nothing); otherwise falls back to the
- * first area, or to "" when there are none.
+ * (matched by id, so a new array with the same areas changes nothing). When nothing valid is
+ * selected, the only available area is used if there is exactly one; with several areas the
+ * person must choose, so a report is never attached to an area they did not pick.
  */
 export function resolveReportAreaId(selectedAreaId: string, areas: ReadonlyArray<{ id: string }>) {
   if (selectedAreaId && areas.some((area) => area.id === selectedAreaId)) return selectedAreaId;
-  return areas[0]?.id ?? "";
+  return areas.length === 1 ? areas[0].id : "";
 }

@@ -50,10 +50,16 @@ test("a refreshed areas array with the same areas keeps the selected area", () =
   assert.equal(resolveReportAreaId("a2", after), "a2");
 });
 
-test("area selection falls back sensibly when nothing valid is selected", () => {
+test("area selection never silently picks an area for the person", () => {
   const areas = [{ id: "a1" }, { id: "a2" }];
-  assert.equal(resolveReportAreaId("", areas), "a1");
-  assert.equal(resolveReportAreaId("removed", areas), "a1");
+  assert.equal(resolveReportAreaId("", areas), "");
+  assert.equal(resolveReportAreaId("removed", areas), "");
+  assert.equal(resolveReportAreaId("a2", areas), "a2");
   assert.equal(resolveReportAreaId("a2", []), "");
   assert.equal(resolveReportAreaId("", []), "");
+});
+
+test("a single available area is selected automatically", () => {
+  assert.equal(resolveReportAreaId("", [{ id: "only" }]), "only");
+  assert.equal(resolveReportAreaId("removed", [{ id: "only" }]), "only");
 });

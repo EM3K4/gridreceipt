@@ -1,12 +1,21 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
-import { isSupabaseConfigured, supabase } from "../lib/supabase";
+import { initialCallbackError, isSupabaseConfigured, supabase, supabaseConfigProblem } from "../lib/supabase";
 import { createOwnProfile, getOwnProfile, updateOwnDisplayName, type Profile } from "../lib/profiles";
 import { initialAuthSessionState, reduceAuthSession, type AuthSessionEvent } from "../lib/authState";
 import { initialProfileState, reduceProfileState, shouldRevalidateProfile } from "../lib/profileState";
+import { requestRegistrationCode, requestSignInCode, resendCode, startGoogleSignIn, verifyCode, type ActionResult } from "../lib/authActions";
+import { isGoogleAuthEnabled } from "../lib/authConfig";
+import { clearStoredChallenge, sessionStorageOrNull, type OtpPurpose } from "../lib/emailOtp";
+import { messageForCallbackError } from "../lib/oauthCallback";
+
+const RESTORE_FAILED_MESSAGE = "We could not restore your saved session. Please sign in again.";
+const googleEnabled = isGoogleAuthEnabled(import.meta.env.VITE_AUTH_GOOGLE_ENABLED);
+const unconfigured = (): ActionResult<never> => ({ ok: false, kind: "validation", message: supabaseConfigProblem ?? "Supabase is not configured." });
 
 interface AuthContextValue {
   configured: boolean;
+  configProblem: string | null;
   loading: boolean;
   session: Session | null;
   user: User | null;
@@ -15,8 +24,20 @@ interface AuthContextValue {
   profileLoading: boolean;
   profileError: string | null;
   sessionEnded: boolean;
+  /** Google sign-in is only offered when VITE_AUTH_GOOGLE_ENABLED is exactly "true". */
+  googleEnabled: boolean;
+  /** A message about a failed redirect or session restore, shown on the sign-in page. */
+  authNotice: string | null;
+  clearAuthNotice: () => void;
   signUp: (email: string, password: string) => Promise<boolean>;
   signIn: (email: string, password: string) => Promise<void>;
+  /** Code for an existing account. Never creates one. */
+  requestSignInEmailCode: (email: string) => Promise<ActionResult<{ email: string }>>;
+  /** Code that creates the account when it is verified. */
+  requestRegistrationEmailCode: (email: string) => Promise<ActionResult<{ email: string }>>;
+  resendEmailCode: (email: string, purpose: OtpPurpose) => Promise<ActionResult<{ email: string }>>;
+  verifyEmailCode: (email: string, code: string, purpose: OtpPurpose) => Promise<ActionResult<unknown>>;
+  signInWithGoogle: () => Promise<ActionResult<undefined>>;
   signOut: () => Promise<void>;
   createProfile: (displayName: string) => Promise<Profile>;
   saveDisplayName: (displayName: string) => Promise<void>;
@@ -37,6 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profileReloadRequest, setProfileReloadRequest] = useState(0);
   // Silent revalidation (tab refocus, token refresh): updates the profile in place.
   const [profileRevalidation, setProfileRevalidation] = useState(0);
+  const [authNotice, setAuthNotice] = useState<string | null>(() => initialCallbackError ? messageForCallbackError(initialCallbackError) : null);
 
   const user = session?.user ?? null;
   const userId = user?.id ?? null;
@@ -69,12 +91,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     void supabase.auth.getSession().then(({ data, error }) => {
       if (disposed) return;
-      if (error) dispatchProfile({ type: "SESSION_RESTORE_FAILED", message: "We could not restore your saved session. Please sign in again." });
+      if (error) {
+        dispatchProfile({ type: "SESSION_RESTORE_FAILED", message: RESTORE_FAILED_MESSAGE });
+        setAuthNotice(RESTORE_FAILED_MESSAGE);
+      }
       dispatchAuth({ event: "INITIAL_SESSION", session: data.session });
     }).catch(() => {
       if (!disposed) {
         dispatchAuth({ event: "INITIAL_SESSION", session: null });
-        dispatchProfile({ type: "SESSION_RESTORE_FAILED", message: "We could not restore your saved session. Please sign in again." });
+        dispatchProfile({ type: "SESSION_RESTORE_FAILED", message: RESTORE_FAILED_MESSAGE });
+        setAuthNotice(RESTORE_FAILED_MESSAGE);
       }
     });
 
@@ -120,24 +146,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signUp = useCallback(async (email: string, password: string) => {
-    if (!supabase) throw new Error("Supabase is not configured. Add the project URL and public key to .env.local.");
+    if (!supabase) throw new Error(supabaseConfigProblem ?? "Supabase is not configured.");
     const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: window.location.origin } });
     if (error) throw error;
     return !data.session;
   }, []);
 
   const signIn = useCallback(async (email: string, password: string) => {
-    if (!supabase) throw new Error("Supabase is not configured. Add the project URL and public key to .env.local.");
+    if (!supabase) throw new Error(supabaseConfigProblem ?? "Supabase is not configured.");
     const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     if (error) throw error;
     dispatchAuth({ event: "SIGNED_IN", session: data.session });
   }, []);
+
+  const requestSignInEmailCode = useCallback((email: string) => supabase ? requestSignInCode(supabase.auth, email) : Promise.resolve(unconfigured()), []);
+
+  const requestRegistrationEmailCode = useCallback((email: string) => supabase ? requestRegistrationCode(supabase.auth, email) : Promise.resolve(unconfigured()), []);
+
+  const resendEmailCode = useCallback((email: string, purpose: OtpPurpose) => supabase ? resendCode(supabase.auth, email, purpose) : Promise.resolve(unconfigured()), []);
+
+  const verifyEmailCode = useCallback(async (email: string, code: string, purpose: OtpPurpose): Promise<ActionResult<unknown>> => {
+    if (!supabase) return unconfigured();
+    const result = await verifyCode(supabase.auth, email, code, purpose);
+    // Same as the password path: make the signed-in state visible immediately. The auth listener also reports it.
+    if (result.ok) dispatchAuth({ event: "SIGNED_IN", session: result.data.session });
+    return result;
+  }, []);
+
+  const signInWithGoogle = useCallback(() => supabase ? startGoogleSignIn(supabase.auth, googleEnabled, window.location.origin) : Promise.resolve(unconfigured()), []);
 
   const signOut = useCallback(async () => {
     if (supabase) {
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
     }
+    clearStoredChallenge(sessionStorageOrNull());
     dispatchAuth({ event: "SIGNED_OUT", session: null });
     dispatchAuth({ event: "CLEAR_SESSION_NOTICE", session: null });
     dispatchProfile({ type: "RESET" });
@@ -158,6 +201,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AuthContextValue>(() => ({
     configured: isSupabaseConfigured,
+    configProblem: supabaseConfigProblem,
     loading,
     session,
     user,
@@ -166,14 +210,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     profileLoading,
     profileError,
     sessionEnded: authState.sessionEnded,
+    googleEnabled,
+    authNotice,
+    clearAuthNotice: () => setAuthNotice(null),
     signUp,
     signIn,
+    requestSignInEmailCode,
+    requestRegistrationEmailCode,
+    resendEmailCode,
+    verifyEmailCode,
+    signInWithGoogle,
     signOut,
     createProfile,
     saveDisplayName,
     reloadProfile,
     clearSessionEnded: () => dispatchAuth({ event: "CLEAR_SESSION_NOTICE", session }),
-  }), [loading, session, user, profile, profileUserId, profileLoading, profileError, authState.sessionEnded, signUp, signIn, signOut, createProfile, saveDisplayName, reloadProfile]);
+  }), [loading, session, user, profile, profileUserId, profileLoading, profileError, authState.sessionEnded, authNotice, signUp, signIn, requestSignInEmailCode, requestRegistrationEmailCode, resendEmailCode, verifyEmailCode, signInWithGoogle, signOut, createProfile, saveDisplayName, reloadProfile]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

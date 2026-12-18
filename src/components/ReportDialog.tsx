@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { useDialogFocus } from "../hooks/useDialogFocus";
 import { ArrowLeft, ArrowRight, Check, CircleHelp, Clock3, MapPin, X, Zap } from "lucide-react";
 
 interface ReportDialogProps {
@@ -25,6 +26,9 @@ export function ReportDialog({ open, onClose }: ReportDialogProps) {
     onClose();
   };
 
+  const dialogRef = useRef<HTMLElement>(null);
+  useDialogFocus(open, dialogRef, close);
+
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setReview(true);
@@ -33,7 +37,7 @@ export function ReportDialog({ open, onClose }: ReportDialogProps) {
   return (
     <AnimatePresence>
       {open && <motion.div className="dialog-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
-        <motion.section className="report-dialog" role="dialog" aria-modal="true" aria-labelledby="report-title" initial={{ opacity: 0, y: 18, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12, scale: 0.98 }} transition={{ duration: 0.2 }}>
+        <motion.section ref={dialogRef} className="report-dialog" role="dialog" aria-modal="true" aria-labelledby="report-title" initial={{ opacity: 0, y: 18, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12, scale: 0.98 }} transition={{ duration: 0.2 }}>
           <div className="report-dialog__top"><span className="report-dialog__icon"><Zap size={19} fill="currentColor" /></span><button className="icon-button" onClick={close} aria-label="Close report form"><X size={19} /></button></div>
           {!review ? <>
             <div className="eyebrow"><span className="eyebrow-line" /> COMMUNITY CONTRIBUTION</div>
