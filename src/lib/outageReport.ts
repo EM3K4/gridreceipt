@@ -96,7 +96,10 @@ export function describeOutageError(error: unknown, action: "report" | "restore"
   if (text.includes("electricity_events_interval_check")) return "Restoration can't be earlier than when the outage started.";
   if (code === "23503" || text.includes("electricity_events_area_id_fkey")) return "That area is no longer available. Refresh the page and choose another area.";
   if (code === "42501" || /row-level security|permission denied/i.test(text)) return "Your account isn't permitted to do that. Sign out and back in, then try again.";
-  if (name === "RequestTimeoutError") return action === "report"
+  // A database request comes back from postgrest-js as a plain object with no `name`; it names the
+  // failure in the message instead ("RequestTimeoutError: The request timed out."). Accept both shapes.
+  const timedOut = name === "RequestTimeoutError" || readString(error, "message").startsWith("RequestTimeoutError:");
+  if (timedOut) return action === "report"
     ? "The request took too long, so we can't confirm it was saved. Check your Activity page before trying again, to avoid a duplicate report."
     : "The request took too long, so we can't confirm it was saved. Refresh your records before trying again.";
   if (/failed to fetch|networkerror|network request failed|load failed/i.test(text)) return "We couldn't reach GridReceipt. Check your connection and try again.";

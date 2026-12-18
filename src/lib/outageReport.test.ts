@@ -246,3 +246,16 @@ test("a timed-out request warns that the save may have happened", () => {
   assert.match(describeOutageError(new RequestTimeoutError(), "report"), /Check your Activity page before trying again/);
   assert.match(describeOutageError(new RequestTimeoutError(), "restore"), /Refresh your records/);
 });
+
+test("a timeout returned by postgrest-js as a plain error object gets the same warning", () => {
+  // The shape @supabase/postgrest-js returns when the wrapped fetch rejects with RequestTimeoutError.
+  const failure = new RequestTimeoutError();
+  const postgrestError = { message: `${failure.name}: ${failure.message}`, details: "RequestTimeoutError: The request timed out.\n    at ...", hint: "", code: "" };
+  assert.match(describeOutageError(postgrestError, "report"), /Check your Activity page before trying again/);
+  assert.match(describeOutageError(postgrestError, "restore"), /Refresh your records/);
+});
+
+test("a description that merely mentions a timeout is not treated as one", () => {
+  const other = { message: "new row violates check constraint", details: "Failing row contains RequestTimeoutError: text", hint: "", code: "23514" };
+  assert.match(describeOutageError(other, "report"), /We couldn't save this report/);
+});
