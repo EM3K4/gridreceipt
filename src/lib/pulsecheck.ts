@@ -35,6 +35,8 @@ export interface PulseCheckIn {
   assignment_status: AssignmentStatus;
   delivered_at: string | null;
   responded_at: string | null;
+  /** The database clock when the check-in was returned. */
+  server_time: string;
 }
 
 export interface PulseResponse {
@@ -48,9 +50,10 @@ export type CheckInState = "answerable" | "answered" | "expired" | "unavailable"
 
 /** What the person can do with a check-in at `now`. Mirrors the database rules; the database still decides. */
 export function checkInState(checkIn: Pick<PulseCheckIn, "assignment_status" | "scheduled_at" | "expires_at" | "delivered_at">, now: Date): CheckInState {
-  if (checkIn.assignment_status === "responded") return "answered";
-  if (checkIn.assignment_status === "cancelled" || checkIn.assignment_status === "assigned" || !checkIn.delivered_at) return "unavailable";
   const time = now.getTime();
+  // Once the window ends, an answered check-in gives way to the next hour's, so the card never sits on an old answer.
+  if (checkIn.assignment_status === "responded") return time >= Date.parse(checkIn.expires_at) ? "expired" : "answered";
+  if (checkIn.assignment_status === "cancelled" || checkIn.assignment_status === "assigned" || !checkIn.delivered_at) return "unavailable";
   if (time >= Date.parse(checkIn.expires_at)) return "expired";
   if (time < Date.parse(checkIn.scheduled_at)) return "unavailable";
   return "answerable";
@@ -59,6 +62,30 @@ export function checkInState(checkIn: Pick<PulseCheckIn, "assignment_status" | "
 /** Whole minutes left in the check-in window, never negative. */
 export function minutesLeft(checkIn: Pick<PulseCheckIn, "expires_at">, now: Date) {
   return Math.max(0, Math.ceil((Date.parse(checkIn.expires_at) - now.getTime()) / 60000));
+}
+
+/**
+ * How far the database clock is ahead of this device, measured when a check-in arrives. The
+ * device time at receipt is later than the server's, so this errs towards an earlier estimate.
+ */
+export function clockOffsetMs(serverTimeIso: string, receivedAt: Date) {
+  const offset = Date.parse(serverTimeIso) - receivedAt.getTime();
+  return Number.isFinite(offset) ? offset : 0;
+}
+
+const OBSERVATION_MARGIN_MS = 1000;
+
+/**
+ * The observation time to send. The response policy refuses one later than the database clock or
+ * outside the prompt window, so a device whose clock runs fast would otherwise be refused. The
+ * estimate is the device time corrected by the measured offset, a second early, and never before
+ * delivery (which is itself inside the window) or at or after the window's end.
+ */
+export function observedAtFor(checkIn: Pick<PulseCheckIn, "delivered_at" | "scheduled_at" | "expires_at">, deviceNow: Date, offsetMs: number) {
+  const estimate = deviceNow.getTime() + offsetMs - OBSERVATION_MARGIN_MS;
+  const earliest = Date.parse(checkIn.delivered_at ?? checkIn.scheduled_at);
+  const latest = Date.parse(checkIn.expires_at) - OBSERVATION_MARGIN_MS;
+  return new Date(Math.max(earliest, Math.min(estimate, latest)));
 }
 
 export function isPulseResponseValue(value: unknown): value is PulseResponseValue {
@@ -70,10 +97,10 @@ export function responseInsertPayload(userId: string, assignmentId: string, valu
   return { assignment_id: assignmentId, respondent_id: userId, response_value: value, observed_at: observedAt.toISOString() };
 }
 
-/** The area used for check-ins: the most recently saved one. `locations` may be in any order. */
-export function pickHomeAreaId(locations: readonly SavedArea[]): string | null {
+/** The saved location used for check-ins: the most recently saved one. `locations` may be in any order. */
+export function pickHomeLocation(locations: readonly SavedArea[]): SavedArea | null {
   if (!locations.length) return null;
-  return [...locations].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0].area_id;
+  return [...locations].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
 }
 
 function readString(value: unknown, key: string) {
@@ -119,13 +146,16 @@ export async function fetchSavedAreas(client: SupabaseClient, userId: string) {
   return (data ?? []) as SavedArea[];
 }
 
-/** Saves an area as the person's check-in area. Only the area is stored, no coordinates. */
-export async function saveCheckInArea(client: SupabaseClient, userId: string, areaId: string) {
-  const { data, error } = await client
-    .from("user_locations")
-    .insert({ owner_id: userId, area_id: areaId })
-    .select("id,area_id,created_at")
-    .single();
+/**
+ * Saves the person's check-in area. Only the area is stored, no coordinates. Changing area updates
+ * the existing saved location instead of adding another row, so repeated changes never pile up.
+ */
+export async function saveCheckInArea(client: SupabaseClient, userId: string, areaId: string, existing: SavedArea | null) {
+  if (existing?.area_id === areaId) return existing;
+  const query = existing
+    ? client.from("user_locations").update({ area_id: areaId }).eq("id", existing.id).eq("owner_id", userId)
+    : client.from("user_locations").insert({ owner_id: userId, area_id: areaId });
+  const { data, error } = await query.select("id,area_id,created_at").single();
   if (error) throw error;
   return data as SavedArea;
 }

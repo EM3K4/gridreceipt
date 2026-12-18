@@ -11,8 +11,10 @@
 --   * Check-ins run in fixed one-hour windows per area. Everyone in an area who checks in during
 --     the same hour shares one prompt, so their snapshots can later be summarised together.
 --   * A person gets at most one assignment per prompt (existing unique constraint).
---   * A closed or cancelled prompt for the current hour is never reopened.
+--   * A closed, cancelled or already-expired prompt for the current hour is never reopened.
 --   * The caller must have saved the area; other areas are refused.
+--   * The result includes the database clock (server_time), so the client can send an observation
+--     time the response policy accepts even when the device clock runs ahead of the server.
 
 CREATE FUNCTION public.pulsecheck_join_current_checkin(p_area_id uuid)
 RETURNS TABLE (
@@ -23,7 +25,8 @@ RETURNS TABLE (
     expires_at timestamptz,
     assignment_status text,
     delivered_at timestamptz,
-    responded_at timestamptz
+    responded_at timestamptz,
+    server_time timestamptz
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -36,6 +39,7 @@ DECLARE
     v_start timestamptz := pg_catalog.date_trunc('hour', pg_catalog.now());
     v_prompt uuid;
     v_prompt_status text;
+    v_prompt_expires timestamptz;
 BEGIN
     IF v_user IS NULL THEN
         RAISE EXCEPTION 'pulsecheck: sign in to check in' USING ERRCODE = '42501';
@@ -55,15 +59,15 @@ BEGIN
         pg_catalog.hashtextextended('pulsecheck:' || p_area_id::text || ':' || v_start::text, 0)
     );
 
-    SELECT prompt.id, prompt.status
-    INTO v_prompt, v_prompt_status
+    SELECT prompt.id, prompt.status, prompt.expires_at
+    INTO v_prompt, v_prompt_status, v_prompt_expires
     FROM public.pulsecheck_prompts AS prompt
     WHERE prompt.area_id = p_area_id
       AND prompt.scheduled_at = v_start
     ORDER BY (prompt.status IN ('scheduled', 'open')) DESC, prompt.created_at
     LIMIT 1;
 
-    IF v_prompt IS NOT NULL AND v_prompt_status NOT IN ('scheduled', 'open') THEN
+    IF v_prompt IS NOT NULL AND (v_prompt_status NOT IN ('scheduled', 'open') OR v_prompt_expires <= v_now) THEN
         RAISE EXCEPTION 'pulsecheck: the check-in for this hour is closed' USING ERRCODE = '55000';
     END IF;
 
@@ -90,7 +94,8 @@ BEGIN
         prompt.expires_at,
         assignment.status,
         assignment.delivered_at,
-        assignment.responded_at
+        assignment.responded_at,
+        pg_catalog.statement_timestamp()
     FROM public.pulsecheck_assignments AS assignment
     JOIN public.pulsecheck_prompts AS prompt ON prompt.id = assignment.prompt_id
     WHERE assignment.prompt_id = v_prompt
