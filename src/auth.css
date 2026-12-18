@@ -196,3 +196,14 @@
   .auth-code-actions { gap: 0 18px; }
   .auth-form input.auth-code-input { font-size: 24px; }
 }
+
+/* PulseCheck check-in card */
+.pulse-card { display: grid; gap: 12px; }
+.pulse-intro { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.pulse-question, .pulse-area-picker { display: grid; gap: 8px; }
+.pulse-question strong { color: var(--ink-strong); font-size: 14px; }
+.pulse-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pulse-actions button { display: inline-flex; align-items: center; gap: 6px; }
+.pulse-answer--off { background: #8a4b2f; }
+.pulse-answered { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 1.6; }
+.pulse-answered svg { flex: none; margin-top: 3px; color: #8ea66f; }
