@@ -207,3 +207,6 @@
 .pulse-answer--off { background: #8a4b2f; }
 .pulse-answered { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 1.6; }
 .pulse-answered svg { flex: none; margin-top: 3px; color: #8ea66f; }
+.pulse-notify { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.pulse-notify-title { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-strong); font-size: 13px; }
+.pulse-notify .text-button { display: inline-flex; align-items: center; gap: 4px; }

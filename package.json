@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test src/lib/authState.test.ts src/lib/profileState.test.ts src/lib/reportForm.test.ts src/lib/outageReport.test.ts src/lib/dashboardState.test.ts src/lib/supabaseConfig.test.ts src/lib/fetchTimeout.test.ts src/lib/authMessages.test.ts src/lib/routes.test.ts src/lib/focusTrap.test.ts src/lib/emailOtp.test.ts src/lib/authActions.test.ts src/lib/oauthCallback.test.ts src/lib/authConfig.test.ts src/lib/displayName.test.ts src/lib/pulsecheck.test.ts"
+    "test": "node --experimental-strip-types --test src/lib/authState.test.ts src/lib/profileState.test.ts src/lib/reportForm.test.ts src/lib/outageReport.test.ts src/lib/dashboardState.test.ts src/lib/supabaseConfig.test.ts src/lib/fetchTimeout.test.ts src/lib/authMessages.test.ts src/lib/routes.test.ts src/lib/focusTrap.test.ts src/lib/emailOtp.test.ts src/lib/authActions.test.ts src/lib/oauthCallback.test.ts src/lib/authConfig.test.ts src/lib/displayName.test.ts src/lib/pulsecheck.test.ts src/lib/pushNotifications.test.ts src/lib/pushServiceWorker.test.ts supabase/functions/_shared/pushEndpoint.test.ts supabase/functions/_shared/webpush.test.ts supabase/functions/_shared/pulsecheckNotify.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.120.1",

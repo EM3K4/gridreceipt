@@ -7,6 +7,7 @@ import {
   observedAtFor, pickHomeLocation, saveCheckInArea, submitPulseResponse, type PulseCheckIn, type PulseResponse, type PulseResponseValue, type SavedArea,
 } from "../lib/pulsecheck";
 import { supabase } from "../lib/supabase";
+import { PulseNotifyToggle } from "./PulseNotifyToggle";
 
 type Phase = "loading" | "choose-area" | "ready" | "error";
 
@@ -78,6 +79,17 @@ export function PulseCheckCard({ userId, areas }: { userId: string; areas: Area[
     })();
     return () => { requestRef.current += 1; };
   }, [userId, join, revision]);
+
+  // Tapping a check-in notification while the dashboard is open reloads the check-in here.
+  useEffect(() => {
+    const worker = typeof navigator !== "undefined" ? navigator.serviceWorker : undefined;
+    if (!worker) return;
+    const onMessage = (event: MessageEvent) => {
+      if ((event.data as { type?: string } | null)?.type === "pulsecheck-open" && !inFlightRef.current) setRevision((current) => current + 1);
+    };
+    worker.addEventListener("message", onMessage);
+    return () => worker.removeEventListener("message", onMessage);
+  }, []);
 
   /** Runs one action at a time, and turns a failure into a message. */
   const run = async (action: "save-area" | "join" | "respond", work: (request: number) => Promise<void>) => {
@@ -164,6 +176,7 @@ export function PulseCheckCard({ userId, areas }: { userId: string; areas: Area[
         <div className="pulse-actions"><button type="button" className="button-primary" onClick={rejoin} disabled={busy || !home}>{busy ? "Checking…" : "Check in for this hour"}</button></div>
       </div>}
       <button type="button" className="text-button record-action" onClick={() => { setError(null); setPickedAreaId(home?.area_id ?? ""); setPhase("choose-area"); }} disabled={busy}>Change area</button>
+      {home && <PulseNotifyToggle />}
     </>}
 
     <div className="area-reference-note"><CircleHelp size={15} /><span>Your answers are private to your account. A check-in is a snapshot of one moment, not a continuous supply reading.</span></div>
