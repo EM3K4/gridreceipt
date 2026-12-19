@@ -2,6 +2,8 @@
 // (Deno) and in Node's test runner. Implements payload encryption (RFC 8291, aes128gcm per
 // RFC 8188) and VAPID authentication (RFC 8292).
 
+import { isAllowedPushEndpoint } from "./pushEndpoint.ts";
+
 export interface PushTarget {
   endpoint: string;
   /** The browser's P-256 public key, base64url (65 bytes uncompressed). */
@@ -30,8 +32,10 @@ export interface SendOptions {
 export interface SendResult {
   status: number;
   ok: boolean;
-  /** The push service says the subscription no longer exists; delete it. */
+  /** The push service says the subscription no longer exists, or it isn't a push service; delete it. */
   gone: boolean;
+  /** Not sent because the endpoint isn't a known push service. */
+  refused?: boolean;
 }
 
 const encoder = new TextEncoder();
@@ -144,11 +148,16 @@ export async function vapidAuthorization(endpoint: string, keys: VapidKeys, nowM
   return `vapid t=${signingInput}.${base64UrlEncode(signature)}, k=${keys.publicKey}`;
 }
 
-/** Encrypts and sends one message. Never throws for an HTTP failure; network errors do throw. */
+/**
+ * Encrypts and sends one message. Never throws for an HTTP failure; network errors do throw.
+ * Endpoints outside the known push services are refused without any request, and redirects are
+ * not followed, so a stored subscription can't make the sender contact another server.
+ */
 export async function sendWebPush(
   target: PushTarget, payload: string, keys: VapidKeys, options: SendOptions,
   fetchImpl: typeof fetch = fetch,
 ): Promise<SendResult> {
+  if (!isAllowedPushEndpoint(target.endpoint)) return { status: 0, ok: false, gone: true, refused: true };
   const body = await encryptPayload(target, encoder.encode(payload));
   const headers: Record<string, string> = {
     Authorization: await vapidAuthorization(target.endpoint, keys),
@@ -158,7 +167,7 @@ export async function sendWebPush(
     Urgency: options.urgency ?? "normal",
   };
   if (options.topic) headers.Topic = options.topic;
-  const response = await fetchImpl(target.endpoint, { method: "POST", headers, body });
+  const response = await fetchImpl(target.endpoint, { method: "POST", headers, body, redirect: "manual" });
   await response.body?.cancel();
   return { status: response.status, ok: response.status >= 200 && response.status < 300, gone: response.status === 404 || response.status === 410 };
 }

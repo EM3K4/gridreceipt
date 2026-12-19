@@ -34,6 +34,16 @@ function useProtectedPage() {
     if (window.location.pathname !== nextPath) window.history.pushState({}, "", nextPath);
     setPage(nextPage);
   }, []);
+  // A tapped check-in notification asks a tab the service worker couldn't navigate to show the dashboard.
+  useEffect(() => {
+    const worker = typeof navigator !== "undefined" ? navigator.serviceWorker : undefined;
+    if (!worker) return;
+    const onMessage = (event: MessageEvent) => {
+      if ((event.data as { type?: string } | null)?.type === "pulsecheck-open") navigate("home");
+    };
+    worker.addEventListener("message", onMessage);
+    return () => worker.removeEventListener("message", onMessage);
+  }, [navigate]);
   return [page, navigate] as const;
 }
 

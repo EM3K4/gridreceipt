@@ -133,6 +133,7 @@ export async function sendTestPush(client: SupabaseClient): Promise<number> {
 export function describePushError(error: unknown): string {
   const message = error instanceof Error ? error.message : typeof error === "object" && error && "message" in error ? String((error as { message: unknown }).message) : "";
   if (/AbortError|push service error|Registration failed/i.test(message)) return "Your browser's push service refused the request. Try again later.";
+  if (/23514|push_subscriptions_endpoint/i.test(message) || (typeof error === "object" && error && (error as { code?: string }).code === "23514")) return "This browser's push service isn't supported for check-in notifications.";
   if (/PGRST202|42883|Could not find the function/i.test(message)) return "Check-in notifications aren't switched on yet.";
   if (/Failed to send a request|FunctionsFetchError|Failed to fetch|NetworkError/i.test(message)) return "We couldn't reach GridReceipt. Check your connection and try again.";
   return "We couldn't update notifications. Please try again.";

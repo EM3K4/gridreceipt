@@ -6,11 +6,43 @@
 -- The hourly sender (service_role, server side only) reads targets through
 -- pulsecheck_push_targets, which never returns areas or locations.
 
+-- Whether an endpoint belongs to a browser push service. The hourly sender POSTs to every saved
+-- endpoint, so accepting any HTTPS URL would let a signed-in person point it at arbitrary servers.
+-- Only these services are accepted, on the default port, with no user-info or fragment:
+--   Chrome, Edge, Opera, Samsung Internet (Firebase Cloud Messaging): fcm.googleapis.com
+--   Firefox (Mozilla autopush):                                    updates.push.services.mozilla.com
+--   Safari on macOS, iPhone and iPad (Apple Push):                 web.push.apple.com, *.push.apple.com
+--   Legacy Edge (Windows Push Notification Services):              *.notify.windows.com
+-- supabase/functions/_shared/pushEndpoint.ts mirrors this list for the Edge Function, which checks
+-- again before every send; keep the two in step.
+CREATE FUNCTION public.pulsecheck_push_endpoint_allowed(p_endpoint text)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+STRICT
+SET search_path = ''
+AS $function$
+    SELECT length(p_endpoint) <= 1024
+       AND p_endpoint !~ '[[:space:]#]'
+       AND coalesce(
+           pg_catalog.lower(pg_catalog.substring(p_endpoint, '^https://([A-Za-z0-9.-]+)(?::443)?/'))
+               ~ '^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|([a-z0-9-]+\.)*push\.apple\.com|[a-z0-9-]+(\.[a-z0-9-]+)*\.notify\.windows\.com)$',
+           false
+       );
+$function$;
+
+COMMENT ON FUNCTION public.pulsecheck_push_endpoint_allowed(text) IS
+    'True only for HTTPS endpoints of the browser push services PulseCheck sends to.';
+
+REVOKE ALL ON FUNCTION public.pulsecheck_push_endpoint_allowed(text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.pulsecheck_push_endpoint_allowed(text) TO authenticated, service_role;
+
 CREATE TABLE public.push_subscriptions (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id uuid NOT NULL REFERENCES auth.users (id) ON DELETE CASCADE,
     endpoint text NOT NULL UNIQUE
-        CHECK (endpoint ~ '^https://' AND length(endpoint) <= 1024),
+        CONSTRAINT push_subscriptions_endpoint_push_service_check
+        CHECK (public.pulsecheck_push_endpoint_allowed(endpoint)),
     p256dh text NOT NULL CHECK (p256dh ~ '^[A-Za-z0-9_-]{80,100}={0,2}$'),
     auth text NOT NULL CHECK (auth ~ '^[A-Za-z0-9_-]{16,40}={0,2}$'),
     created_at timestamptz NOT NULL DEFAULT now(),

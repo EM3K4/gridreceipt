@@ -14,7 +14,14 @@ until every step below is done; until `VITE_VAPID_PUBLIC_KEY` is set, the opt-in
    `pulsecheck_push_targets` for people who have a saved area and haven't answered this hour, and
    sends each browser "Is the electricity on where you are? This hour's check-in is open."
    Notifications expire with the hour. Subscriptions the push service reports as gone are deleted.
-4. Tapping the notification opens `/app`, where the card joins the check-in as before.
+4. Tapping the notification brings an open GridReceipt tab to `/app` and focuses it, or opens `/app`
+   in a new window; the card then joins the check-in as before.
+
+Only endpoints of the browser push services are accepted (Firebase Cloud Messaging for Chrome,
+Edge, Opera and Samsung Internet; Mozilla for Firefox; Apple for Safari; WNS for legacy Edge). The
+database refuses any other endpoint, and the function checks again and never follows redirects, so
+it can't be used to send requests to other servers. A browser using some other push service sees
+"This browser's push service isn't supported".
 
 Where it arrives with GridReceipt closed: Android (Chrome, Edge, Firefox) and desktop browsers while
 the browser is running. On iPhone and iPad (iOS 16.4 or later) only after **Add to Home Screen**, and

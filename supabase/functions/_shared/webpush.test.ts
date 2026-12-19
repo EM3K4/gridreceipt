@@ -14,7 +14,7 @@ function makeBrowser() {
   const auth = randomBytes(16);
   return {
     ecdh, auth,
-    target: { endpoint: "https://push.example.test/send/abc", p256dh: base64UrlEncode(ecdh.getPublicKey()), auth: base64UrlEncode(auth) },
+    target: { endpoint: "https://fcm.googleapis.com/fcm/send/abc", p256dh: base64UrlEncode(ecdh.getPublicKey()), auth: base64UrlEncode(auth) },
   };
 }
 
@@ -123,4 +123,37 @@ test("sendWebPush posts an encrypted body with the push headers and reports drop
   assert.deepEqual(await sendWebPush(browser.target, "x", vapid, { ttl: 60 }, fakeFetch(410)), { status: 410, ok: false, gone: true });
   assert.deepEqual(await sendWebPush(browser.target, "x", vapid, { ttl: 60 }, fakeFetch(404)), { status: 404, ok: false, gone: true });
   assert.deepEqual(await sendWebPush(browser.target, "x", vapid, { ttl: 60 }, fakeFetch(429)), { status: 429, ok: false, gone: false });
+});
+
+test("endpoints outside the push services are refused without any request", async () => {
+  const browser = makeBrowser();
+  const vapid = makeVapid();
+  let requests = 0;
+  const countingFetch = (async () => { requests++; return new Response(null, { status: 201 }); }) as typeof fetch;
+  for (const endpoint of [
+    "https://attacker.example/collect",
+    "https://fcm.googleapis.com.attacker.example/fcm/send/x",
+    "https://fcm.googleapis.com@attacker.example/fcm/send/x",
+    "https://fcm.googleapis.com:8443/fcm/send/x",
+    "http://fcm.googleapis.com/fcm/send/x",
+  ]) {
+    assert.deepEqual(
+      await sendWebPush({ ...browser.target, endpoint }, "x", vapid, { ttl: 60 }, countingFetch),
+      { status: 0, ok: false, gone: true, refused: true },
+      endpoint,
+    );
+  }
+  assert.equal(requests, 0);
+});
+
+test("the sender doesn't follow redirects away from the push service", async () => {
+  const browser = makeBrowser();
+  let init: RequestInit | undefined;
+  const redirecting = (async (_url: string | URL | Request, options?: RequestInit) => {
+    init = options;
+    return new Response(null, { status: 307, headers: { Location: "https://attacker.example/" } });
+  }) as typeof fetch;
+  const result = await sendWebPush(browser.target, "x", makeVapid(), { ttl: 60 }, redirecting);
+  assert.equal(init?.redirect, "manual");
+  assert.deepEqual(result, { status: 307, ok: false, gone: false });
 });
