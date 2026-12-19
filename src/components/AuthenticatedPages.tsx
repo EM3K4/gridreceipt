@@ -62,6 +62,42 @@ function CurrencyTotals({ expenses }: { expenses: Expense[] }) {
   return <div className="currency-totals">{Object.entries(totals).map(([currency, total]) => <div key={currency}><span>{currency} recorded</span><strong><MixedReadout text={formatCurrencyAmount(total, currency)} /></strong></div>)}</div>;
 }
 
+// Community overview built only from what the deployed schema holds: configured areas and their centroids.
+// No area-level reliability aggregate exists yet, so every area is counted as insufficient evidence.
+function CommunityOverview({ areas, onNavigate }: { areas: Area[]; onNavigate: (page: PageKey) => void }) {
+  const mapped = areas.filter((area) => area.centroid_latitude != null && area.centroid_longitude != null).length;
+  return <section className="intel-card" aria-labelledby="intel-title">
+    <div className="intel-card__top"><span className="intel-kicker"><span className="intel-dot" /> COMMUNITY OVERVIEW</span><span className="evidence-chip"><span className="evidence-chip__dot" /> Evidence building</span></div>
+    <h2 id="intel-title" className="intel-title">Area reliability will appear here once the evidence supports it.</h2>
+    <p className="intel-copy">GridReceipt publishes an area rating only when reviewed outage reports and PulseCheck answers are strong enough. Until then, every area is shown as insufficient evidence rather than guessed.</p>
+    <div className="intel-stats">
+      <div className="intel-stat"><span className="intel-stat__value"><CountReadout value={areas.length} /></span><span className="intel-stat__label">{areas.length === 1 ? "Area configured" : "Areas configured"}</span></div>
+      <div className="intel-stat"><span className="intel-stat__value"><CountReadout value={mapped} /></span><span className="intel-stat__label">On the map</span></div>
+      <div className="intel-stat intel-stat--muted"><span className="intel-stat__value"><span className="digits"><span className="digits__ghost" aria-hidden="true">88</span><span className="digits__lit" aria-hidden="true">--</span></span><span className="sr-only">None</span></span><span className="intel-stat__label">Area ratings published</span></div>
+    </div>
+    <div className="evidence-scale" aria-label={`Reliability evidence: ${areas.length} ${areas.length === 1 ? "area" : "areas"} with insufficient evidence; none rated poor, inconsistent or good.`}>
+      <div className="evidence-scale__bar" aria-hidden="true"><span className="evidence-scale__fill" /></div>
+      <ul className="evidence-scale__legend" aria-hidden="true">
+        <li><i className="legend-dot legend-dot--poor" /> Poor <b>0</b></li>
+        <li><i className="legend-dot legend-dot--unstable" /> Inconsistent <b>0</b></li>
+        <li><i className="legend-dot legend-dot--reliable" /> Good <b>0</b></li>
+        <li><i className="legend-dot legend-dot--insufficient" /> Insufficient evidence <b>{areas.length}</b></li>
+      </ul>
+    </div>
+    <div className="intel-card__actions"><button className="text-button text-button--light" onClick={() => onNavigate("map")}>Explore the area directory <ArrowRight size={15} /></button></div>
+  </section>;
+}
+
+function AreaMapPreview({ areas, onNavigate }: { areas: Area[]; onNavigate: (page: PageKey) => void }) {
+  return <section className="profile-card area-preview-card">
+    <div className="section-title-row"><div><h2>Area map</h2><span className="section-subtitle">Area centroids only, never individual locations</span></div><button className="text-button" onClick={() => onNavigate("map")}>Open map <ArrowRight size={15} /></button></div>
+    {areas.length
+      ? <div className="area-preview-map"><Suspense fallback={<div className="map-loading">Loading area map…</div>}><AreasMap areas={areas} /></Suspense></div>
+      : <div className="real-empty"><MapPin size={18} /><strong>No areas configured yet</strong><span>Area references will appear here when they are added to GridReceipt.</span></div>}
+    <div className="map-legend"><span><i className="legend-dot legend-dot--insufficient" /> Insufficient evidence: no rating yet</span></div>
+  </section>;
+}
+
 export function AuthDashboard({ profile, data, loading, error, retry, onNavigate, onReport, onRestore }: {
   profile: Profile; data: DashboardData; loading: boolean; error: string | null; retry: () => void;
   onNavigate: (page: PageKey) => void; onReport: () => void; onRestore: (event: ElectricityEvent) => void;
@@ -69,25 +105,28 @@ export function AuthDashboard({ profile, data, loading, error, retry, onNavigate
   const openCount = data.events.filter((event) => !event.restored_at).length;
   const latest = data.events[0];
   return <motion.div className="page-stack auth-data-page" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28 }}>
-    <section className="welcome-row"><div><div className="eyebrow"><span className="eyebrow-line" /> PERSONAL ENERGY RECORD</div><h1>Welcome, <span>{profile.display_name}.</span></h1><p className="welcome-copy">Your GridReceipt records, with the source and timing kept clear.</p></div><button className="button-primary real-report-action" onClick={onReport}><Zap size={16} /> Report an outage</button></section>
+    <section className="welcome-row"><div><div className="eyebrow"><span className="eyebrow-line" /> ELECTRICITY INTELLIGENCE</div><h1>Welcome, <span>{profile.display_name}.</span></h1><p className="welcome-copy">Community reliability evidence, your hourly PulseCheck and your own records in one place.</p></div><button className="button-primary real-report-action" onClick={onReport}><Zap size={16} /> Report an outage</button></section>
     <QueryStatus loading={loading} error={error} retry={retry} />
     {!loading && !error && <>
-      <section className="snapshot-card real-summary-card"><div className="snapshot-topline"><span className="snapshot-label"><span className="snapshot-live-dot" /> YOUR LATEST OUTAGE REPORT</span><span className="account-pill"><ShieldCheck size={12} /> PRIVATE TO YOU</span></div>
-        {latest ? <div className="snapshot-main"><div className="snapshot-icon"><Radio size={20} /></div><div><span className="snapshot-overline">{latest.restored_at ? "Restoration recorded" : "Marked ongoing in your report"}</span><h2>{areaName(latest.area_id, data.areas)}</h2><p>Started {dateLabel(latest.started_at)} · submitted {dateLabel(latest.reported_at)}{latest.restored_at ? ` · ${restorationSummary(latest)}` : ""}</p>{isOutageOngoing(latest) && <button type="button" className="text-button text-button--light record-action" onClick={() => onRestore(latest)}>Mark as restored</button>}</div></div> : <div className="snapshot-main"><div className="snapshot-icon"><Radio size={20} /></div><div><span className="snapshot-overline">No report has been submitted</span><h2>Your record starts with you.</h2><p>Report an outage you experienced to create a private record.</p></div></div>}
-        <div className="snapshot-bottom"><div className="snapshot-footnote"><CircleHelp size={14} /><span>Your report is a personal record, not a live area supply reading.</span></div><button className="text-button text-button--light" onClick={() => onNavigate("activity")}>View my activity <ArrowRight size={14} /></button></div>
-      </section>
-      <div className="section-title-row section-title-row--metrics"><div><h2>Your records</h2><span className="section-subtitle">Private information from your account</span></div><span className="account-pill">{profile.account_type === "business" ? "BUSINESS" : "HOUSEHOLD"}</span></div>
+      <div className="intel-grid">
+        <CommunityOverview areas={data.areas} onNavigate={onNavigate} />
+        <div className="intel-pulse"><PulseCheckCard userId={profile.id} areas={data.areas} /></div>
+      </div>
+      <AreaMapPreview areas={data.areas} onNavigate={onNavigate} />
+      <div className="section-title-row section-title-row--metrics section-title-row--divider"><div><h2>Your records</h2><span className="section-subtitle">Private to your account, not community-wide counts</span></div><span className="account-pill">{profile.account_type === "business" ? "BUSINESS" : "HOUSEHOLD"}</span></div>
       <section className="metric-grid real-metric-grid" aria-label="Personal record counts">
         <article className="metric-card metric-card--index"><div className="metric-card__top"><span className="metric-icon metric-icon--green"><Zap size={16} /></span><span className="metric-context">YOUR ACCOUNT</span></div><div className="metric-value"><CountReadout value={data.events.length} /><small className="metric-unit">reports</small></div><div className="metric-label">Outage reports you created</div><div className="metric-caption">Not a community-wide count</div></article>
         <article className="metric-card"><div className="metric-card__top"><span className="metric-icon metric-icon--orange"><Activity size={16} /></span><span className="metric-context">YOUR ACCOUNT</span></div><div className="metric-value"><CountReadout value={openCount} /><small className="metric-unit">open</small></div><div className="metric-label">Reports without restoration</div><div className="metric-caption">Based on your saved report status</div></article>
         <article className="metric-card"><div className="metric-card__top"><span className="metric-icon metric-icon--violet"><Fuel size={16} /></span><span className="metric-context">YOUR ACCOUNT</span></div><div className="metric-value"><CountReadout value={data.expenses.length} /><small className="metric-unit">records</small></div><div className="metric-label">Energy expenses</div><div className="metric-caption">Amounts stay grouped by currency below</div></article>
       </section>
-      <PulseCheckCard userId={profile.id} areas={data.areas} />
+      <section className="profile-card latest-report-card"><div className="section-title-row"><div><h2>Your latest outage report</h2><span className="section-subtitle">A personal record, not a live area supply reading</span></div><span className="account-pill"><ShieldCheck size={12} /> PRIVATE</span></div>
+        {latest ? <div className="latest-report"><span className={`latest-report__icon${latest.restored_at ? " latest-report__icon--restored" : ""}`}><Radio size={19} /></span><div className="latest-report__copy"><span className="latest-report__state">{latest.restored_at ? "Restoration recorded" : "Marked ongoing in your report"}</span><strong>{areaName(latest.area_id, data.areas)}</strong><span>Started {dateLabel(latest.started_at)} · submitted {dateLabel(latest.reported_at)}{latest.restored_at ? ` · ${restorationSummary(latest)}` : ""}</span>{isOutageOngoing(latest) && <button type="button" className="text-button record-action" onClick={() => onRestore(latest)}>Mark as restored</button>}</div></div>
+          : <div className="real-empty real-empty--compact"><Radio size={16} /><span>No report yet. Report an outage you experienced to start your private record.</span></div>}
+      </section>
       <div className="auth-dashboard-columns">
         <section className="profile-card"><div className="section-title-row"><div><h2>Your outage reports</h2><span className="section-subtitle">Only reports saved to your account</span></div><button className="text-button" onClick={() => onNavigate("activity")}>All activity <ArrowRight size={14} /></button></div><EventRows events={data.events} areas={data.areas} limit={3} onRestore={onRestore} /></section>
         <section className="profile-card"><div className="section-title-row"><div><h2>Your energy expenses</h2><span className="section-subtitle">Totals grouped by currency</span></div><Fuel size={17} /></div><CurrencyTotals expenses={data.expenses} /><ExpenseRows expenses={data.expenses} limit={3} /></section>
       </div>
-      <section className="profile-card"><div className="section-title-row"><div><h2>Area reference</h2><span className="section-subtitle">{data.areas.length} configured {data.areas.length === 1 ? "area" : "areas"}</span></div><button className="text-button" onClick={() => onNavigate("map")}>Explore map <ArrowRight size={14} /></button></div><div className="area-reference-note"><CircleHelp size={15} /><span>The deployed schema contains no area-level reliability aggregate yet. GridReceipt will show an insufficient-data state until reviewed real evidence supports a summary.</span></div></section>
       {profile.account_type === "business" && <section className="profile-card"><div className="section-title-row"><div><h2>Business impact</h2><span className="section-subtitle">Private business records</span></div><Building2 size={17} /></div>{data.businessImpact.length ? data.businessImpact.map((item) => <article className="real-record" key={item.id}><span className="real-record-icon"><Building2 size={16} /></span><div className="real-record-copy"><strong>{item.productive_hours_lost} productive hours reported lost</strong><span>{item.operations_stopped ? "Operations were marked stopped" : "Operations were marked active"} · {dateLabel(item.created_at)}</span></div>{item.estimated_financial_impact !== null && <span>{formatCurrencyAmount(Number(item.estimated_financial_impact), item.estimated_impact_currency_code ?? "NGN")} estimate</span>}</article>) : <div className="real-empty real-empty--compact"><Building2 size={16} /><span>No business impact records yet.</span></div>}</section>}
       {profile.account_type === "household" && <div className="business-activation-note"><ShieldCheck size={15} /><span>Business impact records are not requested for household profiles. Only a trusted server-side operation can assign business access.</span></div>}
     </>}
