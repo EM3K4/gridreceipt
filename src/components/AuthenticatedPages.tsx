@@ -8,6 +8,7 @@ import { formatDuration, isOutageOngoing } from "../lib/outageReport";
 import type { Profile } from "../lib/profiles";
 import { useAuth } from "./AuthProvider";
 import { PulseCheckCard } from "./PulseCheckCard";
+import { CountReadout, MixedReadout } from "./Readout";
 
 const AreasMap = lazy(() => import("./AreasMap").then((module) => ({ default: module.AreasMap })));
 
@@ -58,7 +59,7 @@ function CurrencyTotals({ expenses }: { expenses: Expense[] }) {
     return all;
   }, {}), [expenses]);
   if (!Object.keys(totals).length) return <div className="real-empty real-empty--compact"><Fuel size={16} /><span>No personal expense data yet.</span></div>;
-  return <div className="currency-totals">{Object.entries(totals).map(([currency, total]) => <div key={currency}><span>{currency} recorded</span><strong>{formatCurrencyAmount(total, currency)}</strong></div>)}</div>;
+  return <div className="currency-totals">{Object.entries(totals).map(([currency, total]) => <div key={currency}><span>{currency} recorded</span><strong><MixedReadout text={formatCurrencyAmount(total, currency)} /></strong></div>)}</div>;
 }
 
 export function AuthDashboard({ profile, data, loading, error, retry, onNavigate, onReport, onRestore }: {
@@ -77,9 +78,9 @@ export function AuthDashboard({ profile, data, loading, error, retry, onNavigate
       </section>
       <div className="section-title-row section-title-row--metrics"><div><h2>Your records</h2><span className="section-subtitle">Private information from your account</span></div><span className="account-pill">{profile.account_type === "business" ? "BUSINESS" : "HOUSEHOLD"}</span></div>
       <section className="metric-grid real-metric-grid" aria-label="Personal record counts">
-        <article className="metric-card metric-card--index"><div className="metric-card__top"><span className="metric-icon metric-icon--green"><Zap size={16} /></span><span className="metric-context">YOUR ACCOUNT</span></div><div className="metric-value">{data.events.length}<small className="metric-unit">reports</small></div><div className="metric-label">Outage reports you created</div><div className="metric-caption">Not a community-wide count</div></article>
-        <article className="metric-card"><div className="metric-card__top"><span className="metric-icon metric-icon--orange"><Activity size={16} /></span><span className="metric-context">YOUR ACCOUNT</span></div><div className="metric-value">{openCount}<small className="metric-unit">open</small></div><div className="metric-label">Reports without restoration</div><div className="metric-caption">Based on your saved report status</div></article>
-        <article className="metric-card"><div className="metric-card__top"><span className="metric-icon metric-icon--violet"><Fuel size={16} /></span><span className="metric-context">YOUR ACCOUNT</span></div><div className="metric-value">{data.expenses.length}<small className="metric-unit">records</small></div><div className="metric-label">Energy expenses</div><div className="metric-caption">Amounts stay grouped by currency below</div></article>
+        <article className="metric-card metric-card--index"><div className="metric-card__top"><span className="metric-icon metric-icon--green"><Zap size={16} /></span><span className="metric-context">YOUR ACCOUNT</span></div><div className="metric-value"><CountReadout value={data.events.length} /><small className="metric-unit">reports</small></div><div className="metric-label">Outage reports you created</div><div className="metric-caption">Not a community-wide count</div></article>
+        <article className="metric-card"><div className="metric-card__top"><span className="metric-icon metric-icon--orange"><Activity size={16} /></span><span className="metric-context">YOUR ACCOUNT</span></div><div className="metric-value"><CountReadout value={openCount} /><small className="metric-unit">open</small></div><div className="metric-label">Reports without restoration</div><div className="metric-caption">Based on your saved report status</div></article>
+        <article className="metric-card"><div className="metric-card__top"><span className="metric-icon metric-icon--violet"><Fuel size={16} /></span><span className="metric-context">YOUR ACCOUNT</span></div><div className="metric-value"><CountReadout value={data.expenses.length} /><small className="metric-unit">records</small></div><div className="metric-label">Energy expenses</div><div className="metric-caption">Amounts stay grouped by currency below</div></article>
       </section>
       <PulseCheckCard userId={profile.id} areas={data.areas} />
       <div className="auth-dashboard-columns">

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import {
   Activity, ArrowUpRight, Bell, CircleHelp, LayoutDashboard, LogOut, Map, Moon, Sun,
   UserRound, Zap,
@@ -33,6 +33,12 @@ export function AppShell({ children, activePage, onNavigate, onReport, dark, onT
   // The signed-in pages show the person's own records and an area directory, not community data.
   const labelFor = (key: PageKey, label: string) => (demoMode ? label : key === "map" ? "Area directory" : key === "activity" ? "My activity" : label);
   const initials = demoMode ? "GR" : initialsFor(profileName);
+  // Each page opens at its top, so its entrance motion starts where the reader is looking.
+  const firstPage = useRef(true);
+  useEffect(() => {
+    if (firstPage.current) { firstPage.current = false; return; }
+    window.scrollTo({ top: 0 });
+  }, [activePage]);
   return (
     <div className="app-frame">
       <aside className="sidebar">
@@ -46,7 +52,7 @@ export function AppShell({ children, activePage, onNavigate, onReport, dark, onT
           {navigation.map(({ key, label, icon: Icon }) => (
             <button key={key} className={`nav-item${activePage === key ? " nav-item--active" : ""}`} onClick={() => onNavigate(key)} aria-current={activePage === key ? "page" : undefined}>
               <Icon size={18} strokeWidth={1.9} /><span>{labelFor(key, label)}</span>
-              {activePage === key && <motion.i layoutId="nav-indicator" className="nav-indicator" />}
+              {activePage === key && <motion.i layoutId="nav-indicator" className="nav-indicator" transition={{ type: "spring", stiffness: 480, damping: 38 }} />}
             </button>
           ))}
         </nav>
@@ -95,11 +101,11 @@ export function AppShell({ children, activePage, onNavigate, onReport, dark, onT
       <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
         {navigation.filter((item) => item.key !== "profile").map(({ key, icon: Icon }) => (
           <button key={key} className={`mobile-nav-item${activePage === key ? " mobile-nav-item--active" : ""}`} onClick={() => onNavigate(key)} aria-current={activePage === key ? "page" : undefined}>
-            <Icon size={19} strokeWidth={1.8} /><span>{key === "home" ? "Home" : key === "map" ? (demoMode ? "Map" : "Areas") : "Activity"}</span>
+            {activePage === key && <motion.i layoutId="mobile-nav-indicator" className="mobile-nav-indicator" transition={{ type: "spring", stiffness: 480, damping: 38 }} />}<Icon size={20} strokeWidth={1.8} /><span>{key === "home" ? "Home" : key === "map" ? (demoMode ? "Map" : "Areas") : "Activity"}</span>
           </button>
         ))}
         <button className={`mobile-nav-item${activePage === "profile" ? " mobile-nav-item--active" : ""}`} onClick={() => onNavigate("profile")} aria-current={activePage === "profile" ? "page" : undefined}>
-          <UserRound size={19} strokeWidth={1.8} /><span>Profile</span>
+          {activePage === "profile" && <motion.i layoutId="mobile-nav-indicator" className="mobile-nav-indicator" transition={{ type: "spring", stiffness: 480, damping: 38 }} />}<UserRound size={20} strokeWidth={1.8} /><span>Profile</span>
         </button>
       </nav>
     </div>

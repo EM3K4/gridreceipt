@@ -14,6 +14,16 @@ const stateLabel: Record<AreaReliabilityState, string> = {
   insufficient: "Insufficient data",
 };
 
+// Evidence strength shown from the number of reports behind an area, so small samples read as tentative.
+function SampleSize({ reports }: { reports: number }) {
+  const level = reports >= 15 ? 3 : reports >= 5 ? 2 : 1;
+  const label = level === 3 ? "Stronger sample" : level === 2 ? "Moderate sample" : "Small sample";
+  return <span className={`sample-size sample-size--${level}`} title={`${label}: ${reports} ${reports === 1 ? "report" : "reports"}`}>
+    <span className="sample-size__bars" aria-hidden="true"><i /><i /><i /></span>
+    {reports} {reports === 1 ? "report" : "reports"} · {label.toLowerCase()}
+  </span>;
+}
+
 export function MapPage() {
   const [filters, setFilters] = useState<AreaReliabilityState[]>(["reliable", "unstable", "insufficient"]);
   const toggle = (state: AreaReliabilityState) => setFilters((current) => current.includes(state) ? current.filter((entry) => entry !== state) : [...current, state]);
@@ -41,7 +51,7 @@ export function MapPage() {
             {demoAreas.filter((area) => filters.includes(area.state)).map((area) => (
               <article className="area-row" key={area.id}>
                 <span className={`area-state-icon area-state-icon--${area.state}`}><MapPin size={15} /></span>
-                <div className="area-row__name"><strong>{area.name}</strong><span>{area.locality}</span></div>
+                <div className="area-row__name"><strong>{area.name}</strong><span>{area.locality}</span><SampleSize reports={area.reports} /></div>
                 <div className="area-row__score"><strong>{area.index === null ? "—" : area.index}</strong><span className={`state-text state-text--${area.state}`}>{stateLabel[area.state]}</span></div>
                 <ArrowUpRight size={14} className="area-row__arrow" />
               </article>

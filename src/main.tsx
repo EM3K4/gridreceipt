@@ -5,6 +5,7 @@ import { registerSW } from "virtual:pwa-register";
 import "leaflet/dist/leaflet.css";
 import "./styles.css";
 import "./auth.css";
+import "./polish.css";
 import App from "./App";
 
 registerSW({ immediate: true });
