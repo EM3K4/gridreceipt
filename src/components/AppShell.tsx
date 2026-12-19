@@ -1,9 +1,9 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import {
   Activity, ArrowUpRight, Bell, CircleHelp, LayoutDashboard, LogOut, Map, Moon, Sun,
   UserRound, Zap,
 } from "lucide-react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import type { PageKey } from "../App";
 import { initialsFor } from "../lib/initials";
 
@@ -33,12 +33,6 @@ export function AppShell({ children, activePage, onNavigate, onReport, dark, onT
   // The signed-in pages show the person's own records and an area directory, not community data.
   const labelFor = (key: PageKey, label: string) => (demoMode ? label : key === "map" ? "Area directory" : key === "activity" ? "My activity" : label);
   const initials = demoMode ? "GR" : initialsFor(profileName);
-  // Each page opens at its top, so its entrance motion starts where the reader is looking.
-  const firstPage = useRef(true);
-  useEffect(() => {
-    if (firstPage.current) { firstPage.current = false; return; }
-    window.scrollTo({ top: 0 });
-  }, [activePage]);
   return (
     <div className="app-frame">
       <aside className="sidebar">
@@ -93,7 +87,12 @@ export function AppShell({ children, activePage, onNavigate, onReport, dark, onT
           </div>
         </header>
 
-        <main className="main-content">{children}</main>
+        <main className="main-content">
+          {/* The leaving page fades out quickly; the arriving page runs its own entrance. */}
+          <AnimatePresence mode="wait" initial={false} onExitComplete={() => window.scrollTo({ top: 0 })}>
+            <motion.div key={activePage} className="route-frame" exit={{ opacity: 0, y: -6, transition: { duration: 0.12, ease: "easeIn" } }}>{children}</motion.div>
+          </AnimatePresence>
+        </main>
       </section>
 
       <button className="quick-report" onClick={onReport}><Zap size={18} fill="currentColor" /><span>Report outage</span></button>

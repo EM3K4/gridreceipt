@@ -6,6 +6,7 @@ import "leaflet/dist/leaflet.css";
 import "./styles.css";
 import "./auth.css";
 import "./polish.css";
+import "./identity.css";
 import App from "./App";
 
 registerSW({ immediate: true });

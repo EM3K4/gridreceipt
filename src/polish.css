@@ -261,7 +261,7 @@ body { line-height: 1.5; }
 .dialog-backdrop { animation: gr-fade .2s ease both; }
 .report-dialog { animation: gr-dialog .28s var(--ease-out) both; }
 
-@keyframes gr-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes gr-rise { from { opacity: 0; translate: 0 10px; } to { opacity: 1; translate: none; } }
 @keyframes gr-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes gr-grow { from { transform: scaleX(0); } to { transform: none; } }
 @keyframes gr-reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
