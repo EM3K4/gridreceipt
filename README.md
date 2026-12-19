@@ -49,6 +49,8 @@ The authenticated report form inserts an outage into the signed-in user's own `e
 
 The deployed schema has no area-level reliability aggregate, so the authenticated experience shows no community reliability score, live outage state, or inferred supply availability. Areas are displayed as directory references; no reliability class is guessed from isolated PulseCheck responses. Expenses are displayed per currency, never combined across different currencies. Community activity and private individual records are kept separate.
 
+**PulseCheck check-ins.** The dashboard's PulseCheck card asks the person to save their area (only the area goes into `user_locations`, never coordinates). It then joins them to the current hourly check-in for that area through `pulsecheck_join_current_checkin` (migration `20261218150000_pulsecheck_checkin.sql`). That function creates one shared prompt per area and hour, gives each person one delivered assignment, refuses areas the person hasn't saved, and never reopens a closed prompt. Answers (`electricity_available`, `no_electricity`, `unsure`) are inserted under the existing RLS policy, which allows one answer per assignment, only inside the prompt window and only by the assignee. A person can read only their own answers. Until that migration is applied, the card shows that check-ins aren't switched on. Database coverage is in `supabase/tests/pulsecheck_checkin.test.sql`.
+
 Expense creation, business-impact creation, trusted business activation, offline IndexedDB persistence/synchronization, and community-level reliability aggregation are not implemented. No fake auth or backend behavior is used.
 
 ## Demonstration preview

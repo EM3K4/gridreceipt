@@ -7,6 +7,7 @@ import { areaLabel, formatCurrencyAmount } from "../lib/data";
 import { formatDuration, isOutageOngoing } from "../lib/outageReport";
 import type { Profile } from "../lib/profiles";
 import { useAuth } from "./AuthProvider";
+import { PulseCheckCard } from "./PulseCheckCard";
 
 const AreasMap = lazy(() => import("./AreasMap").then((module) => ({ default: module.AreasMap })));
 
@@ -80,6 +81,7 @@ export function AuthDashboard({ profile, data, loading, error, retry, onNavigate
         <article className="metric-card"><div className="metric-card__top"><span className="metric-icon metric-icon--orange"><Activity size={16} /></span><span className="metric-context">YOUR ACCOUNT</span></div><div className="metric-value">{openCount}<small className="metric-unit">open</small></div><div className="metric-label">Reports without restoration</div><div className="metric-caption">Based on your saved report status</div></article>
         <article className="metric-card"><div className="metric-card__top"><span className="metric-icon metric-icon--violet"><Fuel size={16} /></span><span className="metric-context">YOUR ACCOUNT</span></div><div className="metric-value">{data.expenses.length}<small className="metric-unit">records</small></div><div className="metric-label">Energy expenses</div><div className="metric-caption">Amounts stay grouped by currency below</div></article>
       </section>
+      <PulseCheckCard userId={profile.id} areas={data.areas} />
       <div className="auth-dashboard-columns">
         <section className="profile-card"><div className="section-title-row"><div><h2>Your outage reports</h2><span className="section-subtitle">Only reports saved to your account</span></div><button className="text-button" onClick={() => onNavigate("activity")}>All activity <ArrowRight size={14} /></button></div><EventRows events={data.events} areas={data.areas} limit={3} onRestore={onRestore} /></section>
         <section className="profile-card"><div className="section-title-row"><div><h2>Your energy expenses</h2><span className="section-subtitle">Totals grouped by currency</span></div><Fuel size={17} /></div><CurrencyTotals expenses={data.expenses} /><ExpenseRows expenses={data.expenses} limit={3} /></section>
