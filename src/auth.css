@@ -55,7 +55,7 @@
 .auth-data-page { color: var(--ink); }
 .real-report-action { gap: 8px; min-height: 42px; padding: 0 15px; white-space: nowrap; }
 .real-summary-card { min-height: 192px; }
-.account-pill, .private-tag { display: inline-flex; align-items: center; gap: 5px; width: fit-content; padding: 5px 8px; border: 1px solid var(--line); border-radius: 99px; color: var(--muted); background: var(--surface-soft); font-size: 13px; font-weight: 720; letter-spacing: .55px; }
+.account-pill, .private-tag { display: inline-flex; align-items: center; gap: 5px; width: fit-content; padding: 5px 8px; border: 1px solid var(--line); border-radius: 99px; color: var(--muted); background: var(--surface-soft); font-size: 14px; font-weight: 720; letter-spacing: .55px; }
 .private-tag { border-color: rgba(197,243,106,.22); color: #adca7f; background: rgba(197,243,106,.075); }
 .real-metric-grid .metric-card { min-height: 165px; }
 .metric-unit { margin-left: 5px; font-size: 17px !important; font-weight: 580; letter-spacing: 0 !important; }
@@ -135,7 +135,7 @@
   .auth-story::before, .auth-story::after, .auth-trust-list, .auth-story-foot { display: none; }
   .auth-brand { font-size: 17px; }
   .auth-story-copy { margin: 20px 0 0; padding: 0; }
-  .auth-story-copy .eyebrow { font-size: 13px; }
+  .auth-story-copy .eyebrow { font-size: 14px; }
   .auth-story-copy h1 { max-width: 420px; margin: 10px 0 6px; font-size: clamp(27px, 8vw, 36px); letter-spacing: -1.6px; }
   .auth-story-copy > p { display: none; }
   .auth-form-side { min-height: auto; padding: 18px 16px 26px; }
