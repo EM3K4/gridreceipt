@@ -40,7 +40,9 @@ export function ReliabilityMap({ large = false, filteredStates }: ReliabilityMap
             color: "#ffffff",
             weight: 3,
             fillColor: colors[area.state],
-            fillOpacity: 0.94,
+            fillOpacity: area.state === "insufficient" ? 0.55 : 0.94,
+            dashArray: area.state === "insufficient" ? "3 4" : undefined,
+            className: `map-marker map-marker--${area.state}`,
           }}
         >
           <Popup>
@@ -50,6 +52,7 @@ export function ReliabilityMap({ large = false, filteredStates }: ReliabilityMap
               <span>
                 {area.index === null ? "Insufficient data" : `Illustrative index ${area.index}/100`}
               </span>
+              <span>{area.reports} {area.reports === 1 ? "report" : "reports"}{area.reports < 5 ? " · small sample" : ""}</span>
             </div>
           </Popup>
         </CircleMarker>

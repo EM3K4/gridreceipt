@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { demoActivity, demoMetrics, demoSupplySnapshots } from "../data/demo";
+import { CountReadout, MixedReadout } from "./Readout";
 const ReliabilityMap = lazy(() => import("./ReliabilityMap").then((module) => ({ default: module.ReliabilityMap })));
 
 interface DashboardPageProps {
@@ -67,20 +68,20 @@ export function DashboardPage({ onOpenMap, onOpenActivity, onReport }: Dashboard
           <div className="metric-grid">
             <article className="metric-card metric-card--index">
               <div className="metric-card__top"><span className="metric-icon metric-icon--green"><BatteryMedium size={17} /></span><span className="metric-trend"><ArrowUpRight size={13} /> {demoMetrics.indexChange}</span></div>
-              <div className="metric-value">{demoMetrics.reliabilityIndex}<small>/100</small></div>
+              <div className="metric-value"><CountReadout value={demoMetrics.reliabilityIndex} /><small>/100</small></div>
               <div className="metric-label">Reliability index <CircleHelp size={12} /></div>
               <div className="metric-caption">Illustrative composite indicator</div>
               <div className="index-bar"><span style={{ width: `${demoMetrics.reliabilityIndex}%` }} /></div>
             </article>
             <article className="metric-card">
               <div className="metric-card__top"><span className="metric-icon metric-icon--orange"><Zap size={16} /></span><span className="metric-context">7 DAYS</span></div>
-              <div className="metric-value">{demoMetrics.weeklyReports}<small className="metric-unit">reports</small></div>
+              <div className="metric-value"><CountReadout value={demoMetrics.weeklyReports} /><small className="metric-unit">reports</small></div>
               <div className="metric-label">Community outage reports</div>
               <div className="metric-caption">Reports are not unique outage counts</div>
             </article>
             <article className="metric-card">
               <div className="metric-card__top"><span className="metric-icon metric-icon--blue"><Clock3 size={16} /></span><span className="metric-context">REPORTED</span></div>
-              <div className="metric-value metric-value--compact">{demoMetrics.medianDuration}</div>
+              <div className="metric-value metric-value--compact"><MixedReadout text={demoMetrics.medianDuration} /></div>
               <div className="metric-label">Median reported duration</div>
               <div className="metric-caption">Based on illustrative restored reports</div>
             </article>
@@ -107,7 +108,7 @@ export function DashboardPage({ onOpenMap, onOpenActivity, onReport }: Dashboard
 
           <article className="expense-card">
             <div className="section-title-row expense-heading"><div><h2>Alternative energy spend</h2><span className="section-subtitle">Illustrative community sample</span></div><span className="metric-icon metric-icon--violet"><Fuel size={17} /></span></div>
-            <div className="expense-total">{demoMetrics.alternativeSpend}<span>NGN</span></div>
+            <div className="expense-total"><MixedReadout text={demoMetrics.alternativeSpend} /><span>NGN</span></div>
             <div className="expense-period">Example expenses reported this week</div>
             <div className="expense-progress"><span /></div>
             <div className="expense-meta"><span><ArrowDownRight size={13} /> From sample reports</span><span>DEMO</span></div>
