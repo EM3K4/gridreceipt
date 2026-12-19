@@ -465,6 +465,14 @@
     // },
   },
 
+  "functions": {
+    // The hourly cron call authenticates with its own secret header, and test sends check the
+    // caller's session inside the function, so the gateway's JWT check is not used here.
+    "pulsecheck-notify": {
+      "verify_jwt": false
+    }
+  },
+
   "analytics": {
     "enabled": true,
     "port": 54327,
