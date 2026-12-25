@@ -1,7 +1,23 @@
-# PulseCheck notifications: setup
+# PulseCheck notifications
 
-PulseCheck can notify people when each hourly check-in opens, using free Web Push. Nothing is sent
-until every step below is done; until `VITE_VAPID_PUBLIC_KEY` is set, the opt-in stays hidden.
+PulseCheck can notify people when each hourly check-in opens, using free Web Push.
+
+## Status
+
+**Live on the hosted project since 19 December 2026.** A read-only check on 25 December 2026 found:
+
+- the migration applied, with the table and its access rules matching this repository;
+- the `pulsecheck-notify` function deployed;
+- the hourly job active, with no missed or failed runs;
+- the latest sends accepted by the push services, and quiet hours working.
+
+"Accepted" means the push service took the message, not that a device displayed it.
+
+**Don't repeat the setup below on the hosted project.** A new VAPID key pair would invalidate every saved
+subscription. The steps are for a new project, or for rebuilding this one.
+
+**Local development sends nothing.** The local database has the table, but no hourly job, and the local
+function has no notification keys. The opt-in stays hidden unless `VITE_VAPID_PUBLIC_KEY` is set.
 
 ## How it works
 
@@ -27,9 +43,10 @@ Where it arrives with GridReceipt closed: Android (Chrome, Edge, Firefox) and de
 the browser is running. On iPhone and iPad (iOS 16.4 or later) only after **Add to Home Screen**, and
 only when opened from there.
 
-## One-time setup
+## One-time setup (already done on the hosted project)
 
-All of these are production changes for the project owner to make.
+All of these are production changes for the project owner to make. On a new project, nothing is sent until
+every step is done.
 
 ### 1. Generate a VAPID key pair (keep the private key secret)
 
@@ -101,8 +118,21 @@ select cron.schedule(
 );
 ```
 
-Check runs with `select * from cron.job_run_details order by start_time desc limit 5;` and the
-function's logs. To stop the hourly send: `select cron.unschedule('pulsecheck-notify-hourly');`.
+## Checking and stopping it
+
+Run these in the SQL editor:
+
+```sql
+-- Did the job run?
+select status, start_time from cron.job_run_details order by start_time desc limit 5;
+
+-- What did the function answer? For example {"targets":3,"sent":3,"removed":0,"failed":0}
+select created, status_code, content from net._http_response order by created desc limit 5;
+```
+
+A job marked `succeeded` only means the request was queued, so check the function's answer too.
+
+To stop the hourly send: `select cron.unschedule('pulsecheck-notify-hourly');`.
 
 ## Free-tier usage
 
