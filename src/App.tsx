@@ -4,13 +4,15 @@ import { AuthActivityPage, AuthDashboard, AuthMapPage, AuthProfilePage, QuerySta
 import { AuthLanding, AuthLoading, OnboardingPage, ProfileLoading } from "./components/AuthPages";
 import { AuthProvider, useAuth } from "./components/AuthProvider";
 import { DashboardPage } from "./components/DashboardPage";
+import { DeleteExpenseDialog } from "./components/DeleteExpenseDialog";
 import { DemoNotice } from "./components/DemoNotice";
+import { ExpenseDialog } from "./components/ExpenseDialog";
 import { ReportDialog } from "./components/ReportDialog";
 import { RealReportDialog } from "./components/RealReportDialog";
 import { RestoreOutageDialog } from "./components/RestoreOutageDialog";
 import { ActivityPage, MapPage, ProfilePage } from "./components/SecondaryPages";
 import { useDashboardData } from "./hooks/useDashboardData";
-import type { ElectricityEvent } from "./lib/data";
+import type { ElectricityEvent, Expense } from "./lib/data";
 import { areaLabel } from "./lib/data";
 import { resolveProfileGate } from "./lib/profileState";
 import { protectedPageForPath, protectedPagePaths } from "./lib/routes";
@@ -77,6 +79,9 @@ function AuthenticatedWorkspace() {
   const [reportOpen, setReportOpen] = useState(false);
   const [restoreTarget, setRestoreTarget] = useState<ElectricityEvent | null>(null);
   const [restoreOpen, setRestoreOpen] = useState(false);
+  const [expenseOpen, setExpenseOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Expense | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [dark, setDark] = useState(getInitialTheme);
   const [signOutError, setSignOutError] = useState("");
 
@@ -91,6 +96,7 @@ function AuthenticatedWorkspace() {
   };
 
   const startRestore = (event: ElectricityEvent) => { setRestoreTarget(event); setRestoreOpen(true); };
+  const startDeleteExpense = (expense: Expense) => { setDeleteTarget(expense); setDeleteOpen(true); };
   const restoreArea = restoreTarget ? data.areas.find((area) => area.id === restoreTarget.area_id) : undefined;
   const areasStatus = loading ? "loading" : error ? "error" : "ready";
   const pagesReady = !loading && !error;
@@ -99,13 +105,15 @@ function AuthenticatedWorkspace() {
     <AppShell activePage={activePage} onNavigate={setActivePage} onReport={() => setReportOpen(true)} dark={dark} onToggleTheme={toggleTheme} demoMode={false} profileName={profile!.display_name} profileSubtitle={profile!.account_type === "business" ? "Business account" : "Household account"} areaName="Your records" onSignOut={() => void handleSignOut()}>
       {signOutError && <div className="auth-message auth-message--error" role="alert">{signOutError}</div>}
       {refreshError && <div className="query-state query-state--error" role="alert"><strong>Couldn't refresh</strong><span>We couldn't refresh your records. Showing what was loaded earlier.</span><button className="outline-button" onClick={refresh}>Try again</button></div>}
-      {activePage === "home" && <AuthDashboard profile={profile!} data={data} loading={loading} error={error} retry={refresh} onNavigate={setActivePage} onReport={() => setReportOpen(true)} onRestore={startRestore} />}
+      {activePage === "home" && <AuthDashboard profile={profile!} data={data} loading={loading} error={error} retry={refresh} onNavigate={setActivePage} onReport={() => setReportOpen(true)} onRestore={startRestore} onAddExpense={() => setExpenseOpen(true)} />}
       {activePage === "map" && <><QueryStatus loading={loading} error={error} retry={refresh} />{pagesReady && <AuthMapPage areas={data.areas} />}</>}
-      {activePage === "activity" && <><QueryStatus loading={loading} error={error} retry={refresh} />{pagesReady && <AuthActivityPage data={data} onRestore={startRestore} />}</>}
+      {activePage === "activity" && <><QueryStatus loading={loading} error={error} retry={refresh} />{pagesReady && <AuthActivityPage data={data} onRestore={startRestore} onDeleteExpense={startDeleteExpense} />}</>}
       {activePage === "profile" && <AuthProfilePage profile={profile!} />}
     </AppShell>
     <RealReportDialog open={reportOpen} onClose={() => setReportOpen(false)} areas={data.areas} areasStatus={areasStatus} onRetryAreas={refresh} userId={user!.id} onCreated={refresh} />
     <RestoreOutageDialog open={restoreOpen} onClose={() => setRestoreOpen(false)} event={restoreTarget} areaName={restoreArea ? areaLabel(restoreArea) : "your area"} userId={user!.id} onRestored={refresh} />
+    <ExpenseDialog open={expenseOpen} onClose={() => setExpenseOpen(false)} events={data.events} areas={data.areas} userId={user!.id} onCreated={refresh} />
+    <DeleteExpenseDialog open={deleteOpen} onClose={() => setDeleteOpen(false)} expense={deleteTarget} userId={user!.id} onDeleted={refresh} />
   </div>;
 }
 

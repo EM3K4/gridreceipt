@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ValidExpense } from "./expenseReport";
 import type { AccountType } from "./profiles";
 
 export interface Area {
@@ -67,7 +68,7 @@ export async function fetchDashboardData(client: SupabaseClient, userId: string,
   const [areasResult, eventsResult, expensesResult, impactResult] = await Promise.all([
     client.from("areas").select("id,country_code,country_name,administrative_region,locality,neighborhood_name,centroid_latitude,centroid_longitude,parent_area_id").order("country_name").order("administrative_region").order("locality"),
     client.from("electricity_events").select(EVENT_COLUMNS).eq("owner_id", userId).order("started_at", { ascending: false }),
-    client.from("expenses").select("id,owner_id,electricity_event_id,category,amount,currency_code,occurred_at,description,created_at,updated_at").eq("owner_id", userId).order("occurred_at", { ascending: false }),
+    client.from("expenses").select(EXPENSE_COLUMNS).eq("owner_id", userId).order("occurred_at", { ascending: false }),
     shouldFetchBusinessImpact(accountType)
       ? client.from("business_impact").select("id,owner_id,electricity_event_id,productive_hours_lost,operations_stopped,estimated_financial_impact,estimated_impact_currency_code,notes,created_at,updated_at").eq("owner_id", userId).order("created_at", { ascending: false })
       : Promise.resolve({ data: [], error: null }),
@@ -85,6 +86,7 @@ export async function fetchDashboardData(client: SupabaseClient, userId: string,
 }
 
 const EVENT_COLUMNS = "id,owner_id,area_id,started_at,restored_at,reported_at,source_type,description,created_at,updated_at";
+const EXPENSE_COLUMNS = "id,owner_id,electricity_event_id,category,amount,currency_code,occurred_at,description,created_at,updated_at";
 
 /**
  * Columns a client sends when reporting an outage. `reported_at`, `source_type`, `restored_at`
@@ -138,6 +140,50 @@ export async function restoreOutage(client: SupabaseClient, userId: string, even
   if (error) throw error;
   if (!data) throw new OutageNotRestorableError();
   return data as ElectricityEvent;
+}
+
+/** Columns a client sends when recording an expense. The id and record times are database defaults. */
+export function expenseInsertPayload(userId: string, input: ValidExpense) {
+  return {
+    owner_id: userId,
+    electricity_event_id: input.electricityEventId,
+    category: input.category,
+    amount: input.amount,
+    currency_code: input.currencyCode,
+    occurred_at: input.occurredAt,
+    description: input.description.trim() || null,
+  };
+}
+
+export async function createExpense(client: SupabaseClient, userId: string, input: ValidExpense) {
+  const { data, error } = await client
+    .from("expenses")
+    .insert(expenseInsertPayload(userId, input))
+    .select(EXPENSE_COLUMNS)
+    .single();
+  if (error) throw error;
+  return data as Expense;
+}
+
+/** Raised when no expense owned by the person matched, so nothing was deleted. */
+export class ExpenseNotFoundError extends Error {
+  constructor() {
+    super("The expense is already deleted or is no longer available.");
+    this.name = "ExpenseNotFoundError";
+  }
+}
+
+/** Permanently deletes one of the person's own expenses. Row-level security still applies. */
+export async function deleteExpense(client: SupabaseClient, userId: string, expenseId: string) {
+  const { data, error } = await client
+    .from("expenses")
+    .delete()
+    .eq("id", expenseId)
+    .eq("owner_id", userId)
+    .select("id")
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new ExpenseNotFoundError();
 }
 
 /**

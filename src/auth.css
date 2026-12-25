@@ -73,6 +73,12 @@
 .record-status { flex: 0 0 auto; color: #b27e2c; font-size: 14px; }
 .record-status--restored { color: #4d7289; }
 .expense-record-amount { flex: 0 0 auto; color: var(--ink-strong); font-size: 15px; }
+.section-title-row > .outline-button { flex: 0 0 auto; white-space: nowrap; }
+.expense-amount-row { display: grid; grid-template-columns: minmax(0, 1fr) 116px; gap: 10px; }
+.expense-linked-area { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+.expense-delete-actions { gap: 10px; margin-top: 16px; }
+.expense-delete-actions > button { flex: 1; justify-content: center; }
+.expense-delete-actions .expense-delete-confirm, .expense-delete-actions .expense-delete-confirm:hover:not(:disabled) { border-color: #a8432f; background: #a8432f; color: #fff; }
 .currency-totals { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .currency-totals > div { display: grid; gap: 4px; min-width: 125px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); }
 .currency-totals span { color: var(--muted); font-size: 14px; }
