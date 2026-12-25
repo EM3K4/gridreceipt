@@ -53,7 +53,9 @@ The deployed schema has no area-level reliability aggregate, so the authenticate
 
 **PulseCheck notifications.** People can opt in on the PulseCheck card to be notified when each hourly check-in opens (free Web Push; on iPhone only from the Home Screen app). An Edge Function, `supabase/functions/pulsecheck-notify`, sends them hourly from Supabase Cron, skipping quiet hours and anyone who has already answered. Setup steps, including keys and secrets, are in [docs/pulsecheck-notifications.md](docs/pulsecheck-notifications.md). The opt-in stays hidden until `VITE_VAPID_PUBLIC_KEY` is set.
 
-Expense creation, business-impact creation, trusted business activation, offline IndexedDB persistence/synchronization, and community-level reliability aggregation are not implemented. No fake auth or backend behavior is used.
+**Energy expenses.** "Add expense" on the dashboard records a category, amount, currency, payment time and optional note in the signed-in user's own `expenses`, optionally linked to one of their outages. The Activity page can permanently delete an expense after a confirmation. Editing an expense is not implemented; delete it and add it again. The form refuses future payment times and long notes itself, because the database does not. Rules live in `src/lib/expenseReport.ts`; database coverage is in `supabase/tests/expenses_write.test.sql`.
+
+Business-impact creation, trusted business activation, offline IndexedDB persistence/synchronization, and community-level reliability aggregation are not implemented. No fake auth or backend behavior is used.
 
 ## Demonstration preview
 

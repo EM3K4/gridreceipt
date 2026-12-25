@@ -1,9 +1,10 @@
 import { lazy, Suspense, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { Activity, ArrowRight, Building2, CheckCircle2, CircleHelp, Clock3, Fuel, MapPin, Radio, ShieldCheck, UserRound, Zap } from "lucide-react";
+import { Activity, ArrowRight, Building2, CheckCircle2, CircleHelp, Clock3, Fuel, MapPin, Plus, Radio, ShieldCheck, UserRound, Zap } from "lucide-react";
 import { motion } from "framer-motion";
 import type { PageKey } from "../App";
 import type { Area, DashboardData, ElectricityEvent, Expense } from "../lib/data";
 import { areaLabel, formatCurrencyAmount } from "../lib/data";
+import { expenseCategoryLabel } from "../lib/expenseReport";
 import { formatDuration, isOutageOngoing } from "../lib/outageReport";
 import type { Profile } from "../lib/profiles";
 import { useAuth } from "./AuthProvider";
@@ -47,9 +48,9 @@ function EventRows({ events, areas, limit, onRestore }: { events: ElectricityEve
 
 function ExpenseRows({ expenses, limit }: { expenses: Expense[]; limit?: number }) {
   const list = limit ? expenses.slice(0, limit) : expenses;
-  if (!list.length) return <div className="real-empty"><Fuel size={17} /><strong>No expenses recorded</strong><span>Personal energy expenses will appear when available.</span></div>;
+  if (!list.length) return <div className="real-empty"><Fuel size={17} /><strong>No expenses recorded</strong><span>Add what you spend on fuel, repairs or other power.</span></div>;
   return <div className="real-record-list">{list.map((expense) => <article className="real-record" key={expense.id}>
-    <span className="real-record-icon real-record-icon--expense"><Fuel size={16} /></span><div className="real-record-copy"><strong>{expense.category.replaceAll("_", " ")}</strong><span>{dateLabel(expense.occurred_at)}{expense.description ? ` · ${expense.description}` : ""}</span></div><strong className="expense-record-amount">{formatCurrencyAmount(Number(expense.amount), expense.currency_code)}</strong>
+    <span className="real-record-icon real-record-icon--expense"><Fuel size={16} /></span><div className="real-record-copy"><strong>{expenseCategoryLabel(expense.category)}</strong><span>{dateLabel(expense.occurred_at)}{expense.description ? ` · ${expense.description}` : ""}</span></div><strong className="expense-record-amount">{formatCurrencyAmount(Number(expense.amount), expense.currency_code)}</strong>
   </article>)}</div>;
 }
 
@@ -98,9 +99,9 @@ function AreaMapPreview({ areas, onNavigate }: { areas: Area[]; onNavigate: (pag
   </section>;
 }
 
-export function AuthDashboard({ profile, data, loading, error, retry, onNavigate, onReport, onRestore }: {
+export function AuthDashboard({ profile, data, loading, error, retry, onNavigate, onReport, onRestore, onAddExpense }: {
   profile: Profile; data: DashboardData; loading: boolean; error: string | null; retry: () => void;
-  onNavigate: (page: PageKey) => void; onReport: () => void; onRestore: (event: ElectricityEvent) => void;
+  onNavigate: (page: PageKey) => void; onReport: () => void; onRestore: (event: ElectricityEvent) => void; onAddExpense: () => void;
 }) {
   const openCount = data.events.filter((event) => !event.restored_at).length;
   const latest = data.events[0];
@@ -125,7 +126,7 @@ export function AuthDashboard({ profile, data, loading, error, retry, onNavigate
       </section>
       <div className="auth-dashboard-columns">
         <section className="profile-card"><div className="section-title-row"><div><h2>Your outage reports</h2><span className="section-subtitle">Only reports saved to your account</span></div><button className="text-button" onClick={() => onNavigate("activity")}>All activity <ArrowRight size={14} /></button></div><EventRows events={data.events} areas={data.areas} limit={3} onRestore={onRestore} /></section>
-        <section className="profile-card"><div className="section-title-row"><div><h2>Your energy expenses</h2><span className="section-subtitle">Totals grouped by currency</span></div><Fuel size={17} /></div><CurrencyTotals expenses={data.expenses} /><ExpenseRows expenses={data.expenses} limit={3} /></section>
+        <section className="profile-card"><div className="section-title-row"><div><h2>Your energy expenses</h2><span className="section-subtitle">Totals grouped by currency</span></div><button className="outline-button" onClick={onAddExpense}><Plus size={15} /> Add expense</button></div><CurrencyTotals expenses={data.expenses} /><ExpenseRows expenses={data.expenses} limit={3} /></section>
       </div>
       {profile.account_type === "business" && <section className="profile-card"><div className="section-title-row"><div><h2>Business impact</h2><span className="section-subtitle">Private business records</span></div><Building2 size={17} /></div>{data.businessImpact.length ? data.businessImpact.map((item) => <article className="real-record" key={item.id}><span className="real-record-icon"><Building2 size={16} /></span><div className="real-record-copy"><strong>{item.productive_hours_lost} productive hours reported lost</strong><span>{item.operations_stopped ? "Operations were marked stopped" : "Operations were marked active"} · {dateLabel(item.created_at)}</span></div>{item.estimated_financial_impact !== null && <span>{formatCurrencyAmount(Number(item.estimated_financial_impact), item.estimated_impact_currency_code ?? "NGN")} estimate</span>}</article>) : <div className="real-empty real-empty--compact"><Building2 size={16} /><span>No business impact records yet.</span></div>}</section>}
       {profile.account_type === "household" && <div className="business-activation-note"><ShieldCheck size={15} /><span>Business impact records are not requested for household profiles. Only a trusted server-side operation can assign business access.</span></div>}
@@ -145,16 +146,16 @@ export function AuthMapPage({ areas }: { areas: Area[] }) {
   </motion.div>;
 }
 
-interface ActivityItem { id: string; date: string; title: string; detail: string; icon: ReactNode; outage?: ElectricityEvent }
+interface ActivityItem { id: string; date: string; title: string; detail: string; icon: ReactNode; outage?: ElectricityEvent; expense?: Expense }
 
-export function AuthActivityPage({ data, onRestore }: { data: DashboardData; onRestore: (event: ElectricityEvent) => void }) {
+export function AuthActivityPage({ data, onRestore, onDeleteExpense }: { data: DashboardData; onRestore: (event: ElectricityEvent) => void; onDeleteExpense: (expense: Expense) => void }) {
   const items = useMemo<ActivityItem[]>(() => [
     ...data.events.map((event): ActivityItem => ({ id: `outage-${event.id}`, date: event.reported_at, title: event.restored_at ? "Outage report · restoration recorded" : "Outage report · ongoing", detail: `${areaName(event.area_id, data.areas)} · started ${dateLabel(event.started_at)}${event.restored_at ? ` · ${restorationSummary(event).toLowerCase()}` : ""}`, icon: <Zap size={16} />, outage: event })),
-    ...data.expenses.map((expense): ActivityItem => ({ id: `expense-${expense.id}`, date: expense.created_at, title: "Energy expense recorded", detail: `${expense.category.replaceAll("_", " ")} · ${formatCurrencyAmount(Number(expense.amount), expense.currency_code)}`, icon: <Fuel size={16} /> })),
+    ...data.expenses.map((expense): ActivityItem => ({ id: `expense-${expense.id}`, date: expense.created_at, title: "Energy expense recorded", detail: `${expenseCategoryLabel(expense.category)} · ${formatCurrencyAmount(Number(expense.amount), expense.currency_code)} · paid ${dateLabel(expense.occurred_at)}${expense.description ? ` · ${expense.description}` : ""}`, icon: <Fuel size={16} />, expense })),
   ].sort((a, b) => Date.parse(b.date) - Date.parse(a.date)), [data]);
   return <motion.div className="page-stack subpage auth-data-page" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28 }}>
     <div className="subpage-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> PRIVATE ACCOUNT RECORD</div><h1>Your activity, <span>in context.</span></h1><p>Only outages and expenses associated with your signed-in account.</p></div><span className="account-pill"><ShieldCheck size={13} /> PRIVATE</span></div>
-    <section className="activity-page-card">{items.length ? <div className="activity-timeline">{items.map((item) => <article className="timeline-item" key={item.id}><span className="timeline-icon timeline-icon--outage">{item.icon}</span><div className="timeline-copy"><div className="timeline-title-row"><strong>{item.title}</strong><span className="private-tag">YOUR RECORD</span></div><p>{item.detail}</p>{item.outage && isOutageOngoing(item.outage) && <button type="button" className="text-button record-action" onClick={() => onRestore(item.outage!)}>Mark as restored</button>}</div><time>{dateLabel(item.date)}</time></article>)}</div> : <div className="real-empty real-empty--large"><Clock3 size={21} /><strong>No activity yet</strong><span>Your own outage reports and expenses will appear here as you add them.</span></div>}
+    <section className="activity-page-card">{items.length ? <div className="activity-timeline">{items.map((item) => <article className="timeline-item" key={item.id}><span className="timeline-icon timeline-icon--outage">{item.icon}</span><div className="timeline-copy"><div className="timeline-title-row"><strong>{item.title}</strong><span className="private-tag">YOUR RECORD</span></div><p>{item.detail}</p>{item.outage && isOutageOngoing(item.outage) && <button type="button" className="text-button record-action" onClick={() => onRestore(item.outage!)}>Mark as restored</button>}{item.expense && <button type="button" className="text-button record-action" aria-label={`Delete expense: ${item.detail}`} onClick={() => onDeleteExpense(item.expense!)}>Delete</button>}</div><time>{dateLabel(item.date)}</time></article>)}</div> : <div className="real-empty real-empty--large"><Clock3 size={21} /><strong>No activity yet</strong><span>Your own outage reports and expenses will appear here as you add them.</span></div>}
       <div className="activity-privacy"><ShieldCheck size={15} /><span>Community activity is not shown here because individual private records are not exposed as a public feed.</span></div>
     </section>
   </motion.div>;
