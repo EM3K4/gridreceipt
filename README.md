@@ -85,7 +85,7 @@ Important database decisions:
 - PulseCheck responses are snapshots with separate observation/submission times. Offline submissions are constrained by delivery, ownership, cancellation, and original observation window rules.
 - No private user coordinates are queried for the map or included in public views.
 
-`supabase/tests/initial_schema_rls.test.sql` includes database tests for anonymous private-data denial, household business-impact denial, owner isolation, outage lifecycle, and PulseCheck workflows. Run those through a local PostgreSQL/Supabase test stack (for example `npx supabase start`, `npx supabase db reset`, and `npx supabase test db`). This project was not modified remotely in this phase.
+`supabase/tests/initial_schema_rls.test.sql` includes database tests for anonymous private-data denial, household business-impact denial, owner isolation, outage lifecycle, and PulseCheck workflows. Run all of the database tests with `bash scripts/test-database.sh` (needs Docker; use Git Bash on Windows). It applies every migration to a disposable container with no network, so it never touches your local Supabase data. Don't use `npx supabase db reset` for this: it erases the local database. Pull requests run the same script, plus the type check, unit tests and build, in `.github/workflows/checks.yml`. This project was not modified remotely in this phase.
 
 ### Migration workflow
 
