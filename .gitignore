@@ -9,6 +9,9 @@ coverage/
 !.env.example
 !.env.*.example
 
+# Local database backups (contain user data)
+backups/
+
 # Logs
 *.log
 npm-debug.log*
