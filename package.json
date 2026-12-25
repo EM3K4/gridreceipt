@@ -33,7 +33,7 @@
   },
   "overrides": {
     "workbox-build": {
-      "glob": "^15.0.12"
+      "glob": "14.0.9"
     }
   }
 }
