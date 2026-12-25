@@ -32,6 +32,7 @@ jobs:
       - run: npm test
       # Built without any VITE_ settings, so the output isn't connected to a Supabase project.
       - run: npm run build
+      - run: node scripts/check-offline-list.mjs
 
   database:
     name: Database tests
