@@ -69,6 +69,9 @@
 .real-record-copy strong { overflow: hidden; color: var(--ink-strong); font-size: 15px; font-weight: 670; text-overflow: ellipsis; }
 .real-record-copy span, .real-record-copy p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
 .real-record-copy p { color: var(--ink); }
+/* A long link in a note breaks instead of running past the card. */
+.real-record-copy span, .real-record-copy p, .timeline-copy p { overflow-wrap: anywhere; }
+.timeline-copy { min-width: 0; }
 .record-action { justify-self: start; margin-top: 2px; }
 .record-status { flex: 0 0 auto; color: #b27e2c; font-size: 14px; }
 .record-status--restored { color: #4d7289; }

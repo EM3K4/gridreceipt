@@ -4,6 +4,7 @@ import { ArrowRight, Check, CircleHelp, Clock3, Fuel, Wallet, X, Zap } from "luc
 import type { Area, ElectricityEvent } from "../lib/data";
 import { areaLabel, createExpense, formatCurrencyAmount } from "../lib/data";
 import { DEFAULT_CURRENCY, EXPENSE_CATEGORIES, EXPENSE_CURRENCIES, EXPENSE_NOTE_MAX_LENGTH, describeExpenseError, expenseCategoryLabel, validateExpense } from "../lib/expenseReport";
+import { isRequestTimeout } from "../lib/fetchTimeout";
 import { toDateTimeLocalValue } from "../lib/outageReport";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import { shouldResetReportForm } from "../lib/reportForm";
@@ -65,6 +66,8 @@ export function ExpenseDialog({ open, onClose, events, areas, userId, onCreated 
       onCreated();
     } catch (failure) {
       setError(describeExpenseError(failure, "save"));
+      // It may have been saved anyway. Reload so Activity, where the message sends people, is current.
+      if (isRequestTimeout(failure)) onCreated();
     } finally {
       setBusy(false);
     }

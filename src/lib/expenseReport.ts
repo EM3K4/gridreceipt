@@ -1,4 +1,5 @@
 import type { ElectricityEvent, Expense } from "./data";
+import { isRequestTimeout } from "./fetchTimeout.ts";
 import { parseDateTimeLocal, type ValidationResult } from "./outageReport.ts";
 
 /** Pure helpers for recording and deleting personal energy expenses. No network access. */
@@ -28,11 +29,11 @@ export function expenseCategoryLabel(category: string) {
 
 /**
  * Reads an amount typed as "12500", "12,500" or "12,500.50". A comma is only ever a thousands
- * separator, so "1,5" is refused rather than guessed. Returns null when it isn't a plain amount.
+ * separator, so "1,5" and "0,500" are refused rather than guessed. Returns null when it isn't a plain amount.
  */
 export function parseExpenseAmount(value: string): number | null {
   const text = value.trim();
-  if (!/^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(text)) return null;
+  if (!/^(\d+|[1-9]\d{0,2}(,\d{3})+)(\.\d{1,2})?$/.test(text)) return null;
   return Number(text.replaceAll(",", ""));
 }
 
@@ -88,17 +89,15 @@ function readString(value: unknown, key: string) {
 export function describeExpenseError(error: unknown, action: "save" | "delete") {
   const code = readString(error, "code");
   const name = readString(error, "name");
-  const message = readString(error, "message");
-  const text = `${message} ${readString(error, "details")}`;
+  const text = `${readString(error, "message")} ${readString(error, "details")}`;
 
   if (name === "ExpenseNotFoundError") return "This expense was already deleted or is no longer available. Your records have been refreshed.";
   if (text.includes("expenses_event_owner_fk")) return "That outage is no longer in your records. Choose another, or leave it unlinked.";
   if (text.includes("expenses_amount_check")) return "The amount must be more than zero.";
   if (code === "42501" || /row-level security|permission denied/i.test(text)) return "Your account isn't permitted to do that. Sign out and back in, then try again.";
-  // postgrest-js returns a plain object whose message names the failure; accept both shapes.
-  if (name === "RequestTimeoutError" || message.startsWith("RequestTimeoutError:")) return action === "save"
+  if (isRequestTimeout(error)) return action === "save"
     ? "The request took too long, so we can't confirm it was saved. Check your Activity page before trying again, to avoid a duplicate expense."
-    : "The request took too long, so we can't confirm it was deleted. Refresh your records before trying again.";
+    : "The request took too long, so we can't confirm it was deleted. Check whether it's still on your Activity page before trying again.";
   if (/failed to fetch|networkerror|network request failed|load failed/i.test(text)) return "We couldn't reach GridReceipt. Check your connection and try again.";
   return action === "save"
     ? "We couldn't save this expense. Please try again."

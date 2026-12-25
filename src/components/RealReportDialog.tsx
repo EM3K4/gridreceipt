@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Check, CircleHelp, Clock3, MapPin, X, Zap } from "lucide-react";
 import type { Area } from "../lib/data";
 import { areaLabel, createOutageReport, reportableAreas } from "../lib/data";
+import { isRequestTimeout } from "../lib/fetchTimeout";
 import { DESCRIPTION_MAX_LENGTH, describeOutageError, toDateTimeLocalValue, validateOutageReport } from "../lib/outageReport";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import { resolveReportAreaId, shouldResetReportForm } from "../lib/reportForm";
@@ -59,6 +60,8 @@ export function RealReportDialog({ open, onClose, areas: allAreas, areasStatus, 
       onCreated();
     } catch (failure) {
       setError(describeOutageError(failure, "report"));
+      // It may have been saved anyway. Reload so Activity, where the message sends people, is current.
+      if (isRequestTimeout(failure)) onCreated();
     } finally {
       setBusy(false);
     }

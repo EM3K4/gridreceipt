@@ -4,6 +4,7 @@ import { Clock3, Fuel, Trash2, Wallet, X } from "lucide-react";
 import type { Expense } from "../lib/data";
 import { ExpenseNotFoundError, deleteExpense, formatCurrencyAmount } from "../lib/data";
 import { describeExpenseError, expenseCategoryLabel } from "../lib/expenseReport";
+import { isRequestTimeout } from "../lib/fetchTimeout";
 import { useDialogFocus } from "../hooks/useDialogFocus";
 import { supabase } from "../lib/supabase";
 
@@ -40,6 +41,8 @@ export function DeleteExpenseDialog({ open, onClose, expense, userId, onDeleted 
       setError(describeExpenseError(failure, "delete"));
       // Already deleted elsewhere: refresh so the list is accurate.
       if (failure instanceof ExpenseNotFoundError) { setGone(true); onDeleted(); }
+      // It may have been deleted anyway, so show the current list.
+      if (isRequestTimeout(failure)) onDeleted();
     } finally {
       setBusy(false);
     }

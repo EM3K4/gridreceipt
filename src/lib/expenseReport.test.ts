@@ -3,7 +3,7 @@ import test from "node:test";
 import { ExpenseNotFoundError, createExpense, deleteExpense, expenseInsertPayload } from "./data.ts";
 import { DEFAULT_CURRENCY, EXPENSE_AMOUNT_MAX, EXPENSE_CATEGORIES, EXPENSE_CURRENCIES, EXPENSE_NOTE_MAX_LENGTH, describeExpenseError, expenseCategoryLabel, parseExpenseAmount, validateExpense } from "./expenseReport.ts";
 import type { ExpenseInput, ValidExpense } from "./expenseReport.ts";
-import { RequestTimeoutError } from "./fetchTimeout.ts";
+import { RequestTimeoutError, isRequestTimeout } from "./fetchTimeout.ts";
 import { toDateTimeLocalValue } from "./outageReport.ts";
 
 const NOW = new Date("2026-12-16T12:00:00.000Z");
@@ -25,7 +25,7 @@ test("plain and comma-grouped amounts are read exactly", () => {
 });
 
 test("ambiguous or malformed amounts are refused, not guessed", () => {
-  for (const text of ["", "1,5", "12,50", "1,2345", "12.505", "1.234,50", "-5", "+5", "1e5", "Infinity", "NaN", "0x10", "12 500", "₦500", ".5", "5."]) assert.equal(parseExpenseAmount(text), null, text);
+  for (const text of ["", "1,5", "0,500", "0,000.50", "000,500", "12,50", "1,2345", "12.505", "1.234,50", "-5", "+5", "1e5", "Infinity", "NaN", "0x10", "12 500", "₦500", ".5", "5."]) assert.equal(parseExpenseAmount(text), null, text);
 });
 
 // --- validation ---
@@ -126,6 +126,12 @@ test("database errors reach the caller", async () => {
 });
 
 // --- messages ---
+
+test("a timeout is recognised in both error shapes, and other failures are not", () => {
+  assert.equal(isRequestTimeout(new RequestTimeoutError()), true);
+  assert.equal(isRequestTimeout({ message: "RequestTimeoutError: The request timed out." }), true);
+  for (const other of [null, undefined, "RequestTimeoutError", {}, { message: 5 }, { message: "TypeError: Failed to fetch" }, new ExpenseNotFoundError()]) assert.equal(isRequestTimeout(other), false);
+});
 
 test("a timeout warns about duplicates when saving, in both error shapes", () => {
   for (const error of [new RequestTimeoutError(), { message: "RequestTimeoutError: The request timed out." }]) {
