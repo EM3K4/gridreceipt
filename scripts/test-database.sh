@@ -11,7 +11,10 @@ NAME="gridreceipt_dbtest_$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
 
 trap 'docker rm --force --volumes "$NAME" >/dev/null 2>&1 || true' EXIT
 
-docker run --detach --name "$NAME" --network none \
+bash scripts/pull-image.sh "$IMAGE"
+
+# --pull never: the step above is the only download, so a failure there can't be repeated unseen here.
+docker run --detach --pull never --name "$NAME" --network none \
   --env POSTGRES_PASSWORD=disposable "$IMAGE" >/dev/null
 
 ready=""
